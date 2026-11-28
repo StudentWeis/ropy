@@ -68,6 +68,79 @@ fn test_image_payloads_remain_owned_after_database_reopen() -> Result<(), Box<dy
 }
 
 #[test]
+fn test_copied_database_edits_preserve_original_rich_text() -> Result<(), Box<dyn std::error::Error>>
+{
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let database = root.join("original.redb");
+    let copy = root.join("copy.redb");
+    let images = root.join("images");
+    let repo = ClipboardRepository::open(&database, images.clone())?;
+    let deleted = repo.save_rich_text("one".into(), Some("<b>one</b>"), None)?;
+    let replaced = repo.save_rich_text("two".into(), Some("<b>two</b>"), None)?;
+    drop(repo);
+    std::fs::copy(&database, &copy)?;
+
+    let replica = ClipboardRepository::open(&copy, root.join("copy-images"))?;
+    assert!(replica.delete(deleted.id)?);
+    replica.save_rich_text("two".into(), Some("<i>new</i>"), None)?;
+    let original = ClipboardRepository::open(&database, images)?;
+    for (id, html) in [(deleted.id, "<b>one</b>"), (replaced.id, "<b>two</b>")] {
+        let record = original.get_by_id(id)?.ok_or("missing original")?;
+        assert_eq!(
+            record
+                .rich_text_meta
+                .as_ref()
+                .and_then(load_rich_text_html)
+                .as_deref(),
+            Some(html)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn test_image_recapture_repairs_relocated_profile_path() -> Result<(), Box<dyn std::error::Error>> {
+    use ropy_core::repository::assets::PendingImage;
+    let dir = tempfile::tempdir()?;
+    let old = dir.path().join("old");
+    let new = dir.path().join("new");
+    let pixels = image::DynamicImage::new_rgba8(2, 3);
+    let repo = ClipboardRepository::open(&old.join("history.redb"), old.join("images"))?;
+    let first = repo.save_pending_image(PendingImage::encode(&pixels, 42, repo.images_dir())?)?;
+    repo.toggle_pin(first.id)?;
+    let external = dir.path().join("external/images/43.png");
+    repo.save_image_from_path(external.to_str().ok_or("non-UTF-8 fixture")?.into(), 43)?;
+    std::fs::copy(&first.content, repo.images_dir().join("43.png"))?;
+    drop(repo);
+    std::fs::rename(old, &new)?;
+    let repo = ClipboardRepository::open(&new.join("history.redb"), new.join("images"))?;
+    let record = repo.save_pending_image(PendingImage::encode(&pixels, 42, repo.images_dir())?)?;
+    assert_eq!(record.id, first.id);
+    assert!(record.pinned);
+    assert_eq!(image::open(&record.content)?.to_rgba8(), pixels.to_rgba8());
+    assert_eq!(repo.get_by_id(first.id)?, Some(record));
+    let untouched =
+        repo.save_pending_image(PendingImage::encode(&pixels, 43, repo.images_dir())?)?;
+    assert_eq!(std::path::Path::new(&untouched.content), external);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn test_new_history_database_and_profile_are_private() -> Result<(), Box<dyn std::error::Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("profile");
+    let database = root.join("history.redb");
+    let _repo = ClipboardRepository::open(&database, root.join("images"))?;
+    for path in [&database, &root] {
+        assert_eq!(std::fs::metadata(path)?.permissions().mode() & 0o077, 0);
+    }
+    Ok(())
+}
+
+#[test]
 fn test_repository_neighbors_preserve_each_others_payloads()
 -> Result<(), Box<dyn std::error::Error>> {
     let directory = tempfile::tempdir()?;

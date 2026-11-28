@@ -7,7 +7,7 @@ const fn hex_digit_value(byte: u8) -> Option<u8> {
     }
 }
 
-fn decode_percent_encoded(input: &str) -> String {
+fn decode_percent_encoded(input: &str) -> Option<String> {
     let bytes = input.as_bytes();
     let mut index = 0;
     let mut decoded = Vec::with_capacity(bytes.len());
@@ -28,7 +28,7 @@ fn decode_percent_encoded(input: &str) -> String {
         index += 1;
     }
 
-    String::from_utf8_lossy_owned(decoded)
+    String::from_utf8(decoded).ok()
 }
 
 fn normalize_file_path(path: &str) -> Option<String> {
@@ -47,10 +47,10 @@ fn normalize_file_path(path: &str) -> Option<String> {
         // A remote URI cannot be treated as a relative path on this machine.
         return None;
     }
-    Some(decode_percent_encoded(&uri[path_start..]))
+    decode_percent_encoded(&uri[path_start..])
 }
 
-/// Decode local file URIs, ignoring remote authorities and blank entries.
+/// Decode local file URIs, ignoring remote authorities, non-UTF-8 paths and blank entries.
 /// Literal filesystem whitespace and percent characters are preserved.
 #[must_use]
 pub fn normalize_file_paths(paths: &[String]) -> Vec<String> {
@@ -151,6 +151,12 @@ mod tests {
         let serialized = serde_json::to_string(&paths)
             .unwrap_or_else(|error| panic!("serialize fixture: {error}"));
         assert_eq!(deserialize_file_paths(&serialized), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_normalize_file_paths_rejects_non_utf8_without_rewriting_valid_names() {
+        let paths = ["file:///tmp/%FF".into(), "file:///tmp/%EF%BF%BD".into()];
+        assert_eq!(normalize_file_paths(&paths), ["/tmp/�"]);
     }
 
     #[test]

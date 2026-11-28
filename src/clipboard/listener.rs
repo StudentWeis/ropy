@@ -17,7 +17,7 @@ use super::{ClipboardCapture, ClipboardEvent, CopyTracker, LastCopyState, captur
 use crate::repository::{
     ContentType,
     assets::{ImageSaveError, PendingImage},
-    content_hash, hash_file_paths, normalize_file_paths, serialize_file_paths,
+    content_hash, normalize_file_paths,
 };
 
 /// Capacity for the image processing channel between the OS clipboard
@@ -246,16 +246,12 @@ fn dispatch_payload(
             (ClipboardEvent::Text(text), identity, id)
         }
         ClipboardPayload::Files(files) => {
-            let files = normalize_file_paths(&files);
-            if files.is_empty() {
-                return;
-            }
-            let Ok(content) = serialize_file_paths(&files) else {
+            let Ok(content) = serde_json::to_string(&files) else {
                 return;
             };
             let id = content_hash(&content, &ContentType::FilePath);
-            let identity = LastCopyState::Files(hash_file_paths(&files));
-            (ClipboardEvent::Files(files), identity, id)
+            let identity = LastCopyState::Files(seahash::hash(content.as_bytes()));
+            (ClipboardEvent::Files(content), identity, id)
         }
         ClipboardPayload::RichText {
             plain_text,

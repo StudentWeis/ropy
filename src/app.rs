@@ -18,7 +18,7 @@ use crate::{
     config::{AutoStartManager, Settings},
     constants::APP_NAME,
     gui::{
-        board::{RopyBoard, bind_application_keys},
+        board::{CaptureUnavailable, RopyBoard, bind_application_keys},
         repository::GlobalRepository,
         settings::GlobalSettings,
     },
@@ -101,6 +101,12 @@ fn start_clipboard_event_handler(
                 }
             });
         }
+        // When the monitor fails to start or stops, the capture producers,
+        // then the persistence worker, drop their senders after draining.
+        async_app.update(|cx| {
+            cx.set_global(CaptureUnavailable);
+            cx.refresh_windows();
+        });
     })
     .detach();
 }
@@ -304,6 +310,21 @@ pub(crate) fn launch(#[cfg(target_os = "linux")] instance: crate::linux::Instanc
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui_kit::test]
+    fn test_closed_capture_stream_marks_monitor_unavailable(cx: &gpui_kit::TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let repository =
+            ClipboardRepository::open(&dir.path().join("db.redb"), dir.path().join("images"))
+                .unwrap();
+        let (tx, rx) = async_channel::bounded(1);
+        cx.update(|app| start_clipboard_event_handler(Arc::new(repository), rx, app));
+        cx.run_until_parked();
+        cx.update(|app| assert!(!app.has_global::<CaptureUnavailable>()));
+        drop(tx);
+        cx.run_until_parked();
+        cx.update(|app| assert!(app.has_global::<CaptureUnavailable>()));
+    }
 
     #[test]
     fn test_drain_pending_notifications_when_channel_has_queued_items_drains_all() {

@@ -37,15 +37,31 @@ impl RedbBackend {
     /// # Errors
     /// Returns an error if the database cannot be opened or its parent directory created.
     pub fn open(db_path: &PathBuf) -> Result<Self, RepositoryError> {
+        let mut directory = fs::DirBuilder::new();
+        let mut options = fs::OpenOptions::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+            directory.mode(0o700);
+            options.mode(0o600);
+        }
         if let Some(parent) = db_path.parent() {
-            fs::create_dir_all(parent)
+            directory
+                .recursive(true)
+                .create(parent)
                 .map_err(|error| RepositoryError::DatabaseOpen(error.to_string()))?;
         }
-
+        let file = options
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(db_path)
+            .map_err(|error| RepositoryError::DatabaseOpen(error.to_string()))?;
         let mut builder = redb::Builder::new();
         builder.set_cache_size(DB_CACHE_CAPACITY);
         let db = builder
-            .create(db_path)
+            .create_with_backend(redb::backends::FileBackend::new(file))
             .map_err(|error| RepositoryError::DatabaseOpen(error.to_string()))?;
 
         Ok(Self {

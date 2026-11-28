@@ -126,7 +126,11 @@ impl ClipboardCapture {
                 repo.save_at(text, crate::repository::ContentType::Text, captured_at)
             }
             ClipboardEvent::Image(image) => repo.save_pending_image_at(image, captured_at),
-            ClipboardEvent::Files(paths) => repo.save_files_at(&paths, captured_at),
+            ClipboardEvent::Files(content) => repo.save_at(
+                content,
+                crate::repository::ContentType::FilePath,
+                captured_at,
+            ),
             ClipboardEvent::RichText {
                 plain_text,
                 html,

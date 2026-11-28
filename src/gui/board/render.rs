@@ -59,6 +59,16 @@ impl Render for RopyBoard {
                     .py_2()
                     .child(Alert::error("repository-unavailable-alert", message)),
             );
+        } else if cx.has_global::<super::CaptureUnavailable>() {
+            let message = gpui_kit::SharedString::from(t!("capture_unavailable"));
+            base = base.child(
+                gpui_kit::div()
+                    .id("capture-unavailable")
+                    .test_support()
+                    .aria_label(message.clone())
+                    .py_2()
+                    .child(Alert::error("capture-unavailable-alert", message)),
+            );
         }
 
         base = base.children(self.render_history_feedback(cx));

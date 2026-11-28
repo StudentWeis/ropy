@@ -17,15 +17,23 @@ use super::{
     },
     errors::RepositoryError,
     models::{ClipboardRecord, ContentType, RichTextMeta},
-    sidecar::{remove_image_files, remove_superseded_rich_text_files},
+    sidecar::remove_image_files,
     time_index::TimeIndex,
 };
 use crate::repository::{
     assets::{
         PendingImage, image_path_for_hash, remove_rich_text_files, save_rich_text_files_to_dir,
     },
-    content_hash, normalize_file_paths, serialize_file_paths,
+    content_hash, normalize_file_paths,
 };
+
+fn image_directory_key(directory: &Path) -> Vec<u8> {
+    [
+        b"owned-images:".as_slice(),
+        directory.as_os_str().as_encoded_bytes(),
+    ]
+    .concat()
+}
 
 /// Only known older versions may use the historical reset migration.
 const SCHEMA_VERSION: u64 = 3;
@@ -41,6 +49,7 @@ pub struct ClipboardRepository<B: StorageBackend = RedbBackend> {
     pub(super) favorites: B::Tree,
     images_dir: PathBuf,
     rich_text_dir: PathBuf,
+    owned_legacy_rich_text_dir: Option<PathBuf>,
 }
 
 impl ClipboardRepository<RedbBackend> {
@@ -108,7 +117,7 @@ impl<B: StorageBackend> ClipboardRepository<B> {
         } else {
             images_dir.join("rich_text")
         };
-        let repository = Self {
+        let mut repository = Self {
             operation_lock: Mutex::new(()),
             backend,
             records,
@@ -116,6 +125,7 @@ impl<B: StorageBackend> ClipboardRepository<B> {
             favorites,
             images_dir,
             rich_text_dir,
+            owned_legacy_rich_text_dir: None,
         };
         let stored_version = repository.schema_version(&meta)?;
         if let Some(path) = repository.backend.database_path() {
@@ -128,8 +138,26 @@ impl<B: StorageBackend> ClipboardRepository<B> {
             meta.insert(b"schema_version", &SCHEMA_VERSION.to_be_bytes())?;
             repository.flush()?;
         }
+        if let Some(database) = repository.backend.database_path() {
+            let directory_key = image_directory_key(&repository.images_dir);
+            if meta.get(&directory_key)?.is_none() {
+                meta.insert(&directory_key, b"")?;
+            }
+            repository.owned_legacy_rich_text_dir = super::sidecar::legacy_rich_text_directory(
+                &meta,
+                database,
+                &repository.images_dir,
+            )?;
+        }
         repository.repair_time_index()?;
         Ok(repository)
+    }
+
+    pub(super) fn owns_rich_text_file(&self, file: &str) -> bool {
+        Path::new(file).parent().is_some_and(|parent| {
+            parent == self.rich_text_dir
+                || Some(parent) == self.owned_legacy_rich_text_dir.as_deref()
+        })
     }
 
     /// Return the directory where captures must persist image payloads.
@@ -226,6 +254,23 @@ impl<B: StorageBackend> ClipboardRepository<B> {
             ClipboardRecord::new(id, path.clone(), captured_at, ContentType::Image)
         });
         record.created_at = record.created_at.max(captured_at);
+        let stored = Path::new(&record.content);
+        // A relocated profile already contains the canonical payload. Do not
+        // adopt arbitrary external files or overwrite a still-resolvable path.
+        if record.content_type == ContentType::Image
+            && stored != destination
+            && stored.file_name() == destination.file_name()
+            && stored.try_exists().is_ok_and(|exists| !exists)
+            && destination.is_file()
+            && let Some(old_directory) = stored.parent()
+            && self
+                .backend
+                .open_tree(META_TREE)?
+                .get(&image_directory_key(old_directory))?
+                .is_some()
+        {
+            record.content.clone_from(&path);
+        }
         // Repair the canonical cache for an existing image as well. Other record
         // paths remain authoritative (including repositories opened by consumers).
         if (is_new || (record.content_type == ContentType::Image && record.content == path))
@@ -373,7 +418,7 @@ impl<B: StorageBackend> ClipboardRepository<B> {
             return Err(RepositoryError::Query("file list is empty".to_string()));
         }
 
-        let content = serialize_file_paths(&normalized)
+        let content = serde_json::to_string(&normalized)
             .map_err(|error| RepositoryError::Serialization(error.to_string()))?;
 
         self.save_at(content, ContentType::FilePath, captured_at)
@@ -433,8 +478,10 @@ impl<B: StorageBackend> ClipboardRepository<B> {
             }
             self.put_indexed_record(&key, &record)?;
             let _ = DropGuard::dismiss(staged);
-            if let Some(meta) = record.rich_text_meta.as_ref() {
-                remove_superseded_rich_text_files(previous_meta.as_ref(), meta);
+            if let (Some(previous), Some(next)) =
+                (previous_meta.as_ref(), record.rich_text_meta.as_ref())
+            {
+                self.remove_owned_rich_text(previous, Some(next));
             }
             return Ok(record);
         }
@@ -549,7 +596,7 @@ impl<B: StorageBackend> ClipboardRepository<B> {
         // paths in committed records identify which payloads belong to us.
         let mut images = Vec::new();
         let mut rich_text_paths = Vec::new();
-        let legacy_dir = self.images_dir.with_file_name("rich_text");
+
         self.records.scan_ascending(&mut |_, bytes| {
             if let Ok(record) = postcard::from_bytes::<ClipboardRecord>(bytes) {
                 if record.content_type == ContentType::Image
@@ -559,8 +606,7 @@ impl<B: StorageBackend> ClipboardRepository<B> {
                 }
                 if let Some(meta) = record.rich_text_meta {
                     for file in [meta.html_path, meta.rtf_path].into_iter().flatten() {
-                        let parent = Path::new(&file).parent();
-                        if parent == Some(&self.rich_text_dir) || parent == Some(&legacy_dir) {
+                        if self.owns_rich_text_file(&file) {
                             rich_text_paths.push(file);
                         }
                     }
