@@ -10,10 +10,10 @@ def render(version: str, assets: Path) -> str:
     """Reject non-stable versions and hash both complete DMG payloads."""
     if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
         raise ValueError("Expected a stable release tag such as 0.5.7")
-    hashes = {
-        arch: hashlib.sha256((assets / f"ropy-{arch}-apple-darwin.dmg").read_bytes()).hexdigest()
-        for arch in ("aarch64", "x86_64")
-    }
+    hashes = {}
+    for arch in ("aarch64", "x86_64"):
+        with (assets / f"ropy-{arch}-apple-darwin.dmg").open("rb") as stream:
+            hashes[arch] = hashlib.file_digest(stream, "sha256").hexdigest()
     return render_hashes(version, hashes)
 
 

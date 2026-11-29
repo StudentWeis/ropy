@@ -622,6 +622,9 @@ fn decorate_record_card(
         }
         let confirm_as_plain_text = event.modifiers().shift;
         let _ = view_click.update(cx, |this, cx| {
+            if this.filtered_record_id_at(index) != Some(record_id) {
+                return;
+            }
             if confirm_as_plain_text {
                 this.confirm_record_as_plain_text(window, cx, index);
             } else {

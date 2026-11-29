@@ -5,11 +5,14 @@
 //! record, superseded payload or whole repository. Callers hold the repository
 //! operation lock when cleanup is part of a mutation.
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use super::{
-    assets::{remove_rich_text_files, thumb_path_for},
-    backend::StorageBackend,
+    assets::thumb_path_for,
+    backend::{KvTree, StorageBackend},
     errors::RepositoryError,
     models::{ClipboardRecord, ContentType, RichTextMeta},
     repo::ClipboardRepository,
@@ -56,6 +59,33 @@ pub(super) fn claim_image_directory(
     )))
 }
 
+/// A sibling directory is not evidence of ownership: a copied database can
+/// still refer to the original's files. Remember which database actually used
+/// the conventional layout before it switched to a custom image directory.
+pub(super) fn legacy_rich_text_directory(
+    meta: &impl KvTree,
+    database: &Path,
+    images: &Path,
+) -> Result<Option<PathBuf>, RepositoryError> {
+    let directory = images.with_file_name("rich_text");
+    let absolute = images.canonicalize()?.with_file_name("rich_text");
+    let key = [
+        b"rich-text-owner:".as_slice(),
+        absolute.as_os_str().as_encoded_bytes(),
+    ]
+    .concat();
+    let owner = database.as_os_str().as_encoded_bytes();
+    let recorded = meta.get(&key)?;
+    if images.ends_with("images") {
+        if recorded.as_deref() != Some(owner) {
+            meta.insert(&key, owner)?;
+        }
+    } else if recorded.as_deref() == Some(owner) {
+        return Ok(Some(directory));
+    }
+    Ok(None)
+}
+
 /// Remove an image file together with its generated thumbnail.
 ///
 /// Both removals are best-effort: missing files are ignored because callers
@@ -81,29 +111,26 @@ impl<B: StorageBackend> ClipboardRepository<B> {
             self.remove_owned_image(&record.content);
         }
         if let Some(meta) = record.rich_text_meta.as_ref() {
-            remove_rich_text_files(meta);
+            self.remove_owned_rich_text(meta, None);
         }
     }
-}
 
-/// When a rich-text record is overwritten, delete any previous HTML/RTF files
-/// that the new metadata no longer references.
-pub(super) fn remove_superseded_rich_text_files(
-    previous: Option<&RichTextMeta>,
-    next: &RichTextMeta,
-) {
-    let Some(previous) = previous else {
-        return;
-    };
-
-    if let Some(path) = previous.html_path.as_deref()
-        && previous.html_path != next.html_path
-    {
-        let _ = fs::remove_file(path);
-    }
-    if let Some(path) = previous.rtf_path.as_deref()
-        && previous.rtf_path != next.rtf_path
-    {
-        let _ = fs::remove_file(path);
+    pub(super) fn remove_owned_rich_text(
+        &self,
+        previous: &RichTextMeta,
+        next: Option<&RichTextMeta>,
+    ) {
+        for path in [&previous.html_path, &previous.rtf_path]
+            .into_iter()
+            .flatten()
+        {
+            if self.owns_rich_text_file(path)
+                && !next.is_some_and(|meta| {
+                    meta.html_path.as_ref() == Some(path) || meta.rtf_path.as_ref() == Some(path)
+                })
+            {
+                let _ = fs::remove_file(path);
+            }
+        }
     }
 }

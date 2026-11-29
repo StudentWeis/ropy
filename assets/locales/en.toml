@@ -159,6 +159,7 @@ promo_code = 'fn main() { println!("Hello, Ropy!"); }'
 # Startup recovery
 settings_recovery_required = "Settings could not be loaded. Saving settings and automatic history cleanup are paused; startup preferences are unchanged. Repair config.toml, then restart Ropy."
 clipboard_write_unconfirmed = "Could not confirm the clipboard write. Try copying again."
+capture_unavailable = "Clipboard monitoring stopped. Existing history is still available. Check clipboard access and restart Ropy to capture new copies."
 repository_unavailable = "Clipboard history is unavailable. New copies cannot be saved. Check the data folder permissions and close other Ropy instances, then restart Ropy."
 
 # Configurable history shortcuts

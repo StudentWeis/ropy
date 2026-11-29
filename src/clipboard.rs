@@ -17,7 +17,7 @@ pub mod writer;
 pub(crate) enum ClipboardEvent {
     Text(String),
     Image(crate::repository::assets::PendingImage),
-    Files(Vec<String>),
+    Files(String),
     RichText {
         plain_text: String,
         html: Option<String>,

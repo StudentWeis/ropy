@@ -16,7 +16,8 @@ PKGREL_LINE_RE = re.compile(r"^pkgrel=([1-9][0-9]*)$", re.MULTILINE)
 
 def sha256_file(path: Path) -> str:
     """Return the lowercase hex SHA-256 digest of a file."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def validate_stable_version(version: str) -> None:

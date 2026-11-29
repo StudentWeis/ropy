@@ -45,6 +45,10 @@ use settings_editor::SettingsEditor;
 pub(crate) use settings_editor::theme::ThemeTarget;
 use updater_ui::UpdateManager;
 
+/// The native capture stream ended. Existing repository history remains usable.
+pub(crate) struct CaptureUnavailable;
+impl gpui_kit::Global for CaptureUnavailable {}
+
 use crate::{
     clipboard::CopyTracker,
     config::{ConfirmMode, LayoutMode},
