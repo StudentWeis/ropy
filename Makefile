@@ -32,7 +32,7 @@ fmt-check: ## Check Rust formatting without modifying files
 	$(CARGO) fmt --all --check
 
 clippy: ## Lint all targets and features
-	$(CARGO) clippy --locked --workspace --all-targets --all-features
+	$(CARGO) clippy --locked --workspace --all-targets --all-features -- -D warnings
 
 doc: ## Generate documentation with warnings treated as errors
 	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --locked --workspace --no-deps

@@ -58,7 +58,7 @@ fi
 if [[ "$PHASE" != light ]]; then
 	python3 scripts/check/check_core_dependencies.py
 	# Clippy already performs the compiler checks for the same target/feature set.
-	$CARGO_CMD clippy --locked --workspace --all-targets --all-features
+	$CARGO_CMD clippy --locked --workspace --all-targets --all-features -- -D warnings
 	# Default targets cover unit, integration and doc tests. Criterion benchmark
 	# binaries are built by Clippy above and run only by `make bench-search`.
 	$CARGO_CMD test --locked --workspace --all-features

@@ -115,7 +115,7 @@ fi
         result, rust = self.run_precheck("--check", "--rust")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(full, light + rust)
-        self.assertIn("cargo clippy --locked --workspace --all-targets --all-features", rust)
+        self.assertIn("cargo clippy --locked --workspace --all-targets --all-features -- -D warnings", rust)
         test_command = "cargo test --locked --workspace --all-features"
         self.assertIn(test_command, rust)
         # Benchmark binaries must not run as part of the test gate.
