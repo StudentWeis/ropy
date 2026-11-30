@@ -47,7 +47,7 @@ Repeat with `copy_to_clipboard` and `paste_immediately` confirmation modes:
 1. Start Ropy and verify that it stays alive with no visible popup.
 2. Type a unique marker in the native editor, select/copy it and wait for ingestion. Replace only the guest compositor's isolated clipboard with a different sentinel using `wl-copy` in that private Wayland session; verify its complete value with `wl-paste --no-newline`. Clear the editor and verify that its entire buffer is empty, leaving it as the focused return target.
 3. Send the compositor shortcut; assert the popup is visible **and focused**, uses `xdg_shell`, and has app ID `com.ropy.app`.
-4. Verify the original marker is in history, search for it with `/`, then confirm that record with Enter. The sentinel may also enter history; do not select it instead of the marker.
+4. Verify the original marker is in history, search for it with `/`, press Enter to return to the filtered list, then confirm that record with Enter. The sentinel may also enter history; do not select it instead of the marker.
 5. Assert the popup hides, editor focus returns naturally and the complete clipboard value changes from the sentinel to the marker.
 6. In copy mode, send Ctrl+V once; in immediate mode, wait without sending another paste. Read the entire editor buffer and compare it with the marker. Empty text, the sentinel, duplicate markers or extra characters fails; a substring match is insufficient.
 7. Repeat open/Escape twice, checking focus restoration each time.

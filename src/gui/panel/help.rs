@@ -23,7 +23,7 @@ use crate::{
             RopyBoard,
             actions::{
                 ConfirmRecord, ConfirmSelection, ConfirmSelectionPlainText, CycleFilterNext,
-                CycleFilterPrev, DeleteRecord, FocusSearch, Hide, PreviewSelection,
+                CycleFilterPrev, DeleteRecord, FocusList, FocusSearch, Hide, PreviewSelection,
                 QUICK_SELECT_COUNT, SelectLeft, SelectNext, SelectPrev, SelectRight,
                 ToggleFavorite, ToggleFavoritesFilter, ToggleWindowPin, binding_applies_to_history,
             },
@@ -102,7 +102,7 @@ impl ShortcutRow {
             .iter()
             .map(|binding| binding.display.as_str())
             .collect::<Vec<_>>();
-        if scopes_bind_different_keys(&list, &search) {
+        if show_search_scope(&list, &search) {
             displays.extend(search.iter().map(|binding| binding.display.as_str()));
         }
         displays.join(" / ")
@@ -116,9 +116,9 @@ impl ShortcutRow {
     }
 }
 
-/// True when the search scope adds keys the list scope does not already list.
-fn scopes_bind_different_keys(list: &[&ShortcutBinding], search: &[&ShortcutBinding]) -> bool {
-    !list.is_empty() && sorted_keys(list) != sorted_keys(search)
+/// True when the search scope adds keys that should be displayed separately.
+fn show_search_scope(list: &[&ShortcutBinding], search: &[&ShortcutBinding]) -> bool {
+    !search.is_empty() && (list.is_empty() || sorted_keys(list) != sorted_keys(search))
 }
 
 fn sorted_keys<'a>(bindings: &[&'a ShortcutBinding]) -> Vec<&'a str> {
@@ -131,23 +131,22 @@ fn sorted_keys<'a>(bindings: &[&'a ShortcutBinding]) -> Vec<&'a str> {
 }
 
 /// Key caps for one row. Rows that span both scopes stack one labelled group per
-/// scope, unless both scopes bind the same keys; single-scope rows render
-/// without a label.
+/// scope, unless both scopes bind the same keys; search-only rows keep the
+/// search label, and list-only rows render without a label.
 fn render_row_keys(bindings: Vec<ShortcutBinding>, cx: &App) -> AnyElement {
     let (search, list): (Vec<_>, Vec<_>) = bindings
         .into_iter()
         .partition(|binding| binding.search_scope);
     let list_refs = list.iter().collect::<Vec<_>>();
     let search_refs = search.iter().collect::<Vec<_>>();
-    let same_keys = !scopes_bind_different_keys(&list_refs, &search_refs);
-    let labelled = !same_keys && !search.is_empty();
+    let show_search = show_search_scope(&list_refs, &search_refs);
     let mut groups = v_flex().w_full().gap_1();
     if !list.is_empty() {
-        let label = labelled.then(|| t!("help_list_scope").into_owned());
+        let label = show_search.then(|| t!("help_list_scope").into_owned());
         groups = groups.child(render_key_group(list, label, cx));
     }
-    if !same_keys {
-        let label = labelled.then(|| t!("help_search_scope").into_owned());
+    if show_search {
+        let label = Some(t!("help_search_scope").into_owned());
         groups = groups.child(render_key_group(search, label, cx));
     }
     groups.into_any_element()
@@ -202,6 +201,7 @@ fn render_key_group(bindings: Vec<ShortcutBinding>, label: Option<String>, cx: &
 fn shortcut_rows(board: &RopyBoard, cx: &App) -> Vec<ShortcutRow> {
     let mut rows = vec![
         ShortcutRow::new(t!("help_search"), &FocusSearch, cx),
+        ShortcutRow::new(t!("help_focus_list"), &FocusList, cx),
         ShortcutRow::new(t!("help_nav_vertical"), &SelectPrev, cx).action(&SelectNext, cx),
     ];
     if board.layout_mode == LayoutMode::Grid {

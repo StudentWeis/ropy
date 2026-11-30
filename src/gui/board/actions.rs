@@ -54,6 +54,7 @@ mod generated_actions {
             CycleFilterPrev,
             ToggleFavoritesFilter,
             FocusSearch,
+            FocusList,
             PreviewSelection,
             ToggleWindowPin,
             ToggleFavorite
@@ -406,11 +407,11 @@ impl RopyBoard {
             }
             ActivePanel::ClipboardList => {}
         }
-        // If the search input is focused, return focus to the main component before hiding
+        // If the search input is focused, cancel the search and return focus to the list.
         if let Some(focused_handle) = window.focused(cx)
             && focused_handle == self.search_input.focus_handle(cx)
         {
-            window.focus(&self.focus_handle, cx);
+            self.clear_search(window, cx);
             return;
         }
         self.dismiss_popup(window, cx);
@@ -444,6 +445,18 @@ impl RopyBoard {
     ) {
         self.cancel_hover_preview(cx);
         window.focus(&self.search_input.focus_handle(cx), cx);
+    }
+
+    pub(crate) fn on_focus_list(
+        &mut self,
+        _: &FocusList,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.cancel_hover_preview(cx);
+        window.focus(&self.focus_handle, cx);
+        self.reveal_selected_record();
+        cx.notify();
     }
 
     pub(crate) fn on_preview_selection(

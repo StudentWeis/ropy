@@ -1,5 +1,5 @@
 use gpui_kit::{
-    Context,
+    Context, Focusable, Window,
     component::{
         ActiveTheme, Icon, Sizable,
         button::{Button, ButtonVariants},
@@ -110,14 +110,23 @@ fn create_whole_word_button(board: &RopyBoard, cx: &Context<'_, RopyBoard>) -> B
 }
 
 /// Render the search input field with search options
-fn render_search_field(board: &RopyBoard, cx: &Context<'_, RopyBoard>) -> impl IntoElement {
+fn render_search_field(
+    board: &RopyBoard,
+    window: &Window,
+    cx: &Context<'_, RopyBoard>,
+) -> impl IntoElement {
+    let border_color = if board.search_input.focus_handle(cx).is_focused(window) {
+        cx.theme().ring
+    } else {
+        cx.theme().border
+    };
     h_flex()
         .flex_1()
         .min_w_0()
         .items_center()
         .bg(cx.theme().secondary)
         .border_1()
-        .border_color(cx.theme().border)
+        .border_color(border_color)
         .rounded(px(16.0))
         .p(px(2.0))
         .child(
@@ -263,13 +272,14 @@ fn render_favorites_button(board: &RopyBoard, cx: &Context<'_, RopyBoard>) -> im
 /// Render the search input section with content type filter buttons
 pub(super) fn render_search_input(
     board: &RopyBoard,
+    window: &Window,
     cx: &Context<'_, RopyBoard>,
 ) -> impl IntoElement {
     h_flex()
         .w_full()
         .mb_4()
         .gap_2()
-        .child(render_search_field(board, cx))
+        .child(render_search_field(board, window, cx))
         .child(render_filter_buttons(board, cx))
         .child(render_favorites_button(board, cx))
 }
