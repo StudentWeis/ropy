@@ -113,12 +113,13 @@ impl Render for RopyBoard {
                 .on_action(cx.listener(Self::on_cycle_filter_prev))
                 .on_action(cx.listener(Self::on_toggle_favorites_filter))
                 .on_action(cx.listener(Self::on_focus_search))
+                .on_action(cx.listener(Self::on_focus_list))
                 .on_action(cx.listener(Self::on_preview_selection))
                 .on_action(cx.listener(Self::on_toggle_window_pin))
                 .on_action(cx.listener(Self::on_toggle_favorite))
                 .on_action(cx.listener(Self::on_confirm_record))
                 .child(render_header(self, cx))
-                .child(render_search_input(self, cx))
+                .child(render_search_input(self, window, cx))
                 .child(self.render_records_list(window, cx))
                 .into_any_element(),
         };

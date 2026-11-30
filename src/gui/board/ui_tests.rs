@@ -603,6 +603,14 @@ fn assert_filter_preserves_selected_copy(cx: &mut TestAppContext, filter: &'stat
         assert_eq!(board.read(cx).filtered_record_len(), 2);
         let view = board.read(cx);
         assert_eq!(view.filtered_record_id_at(view.selected_index), Some(2));
+        if filter == "query" {
+            window.press("enter", cx);
+            assert!(board.read(cx).focus_handle.is_focused(window));
+            assert!(!board.read(cx).copy_in_progress);
+            assert_eq!(board.read(cx).search_input.read(cx).value(), "record");
+            let view = board.read(cx);
+            assert_eq!(view.filtered_record_id_at(view.selected_index), Some(2));
+        }
         window.press("enter", cx);
     })
     .unwrap();
@@ -776,6 +784,22 @@ fn test_board_help_reflects_registered_shortcuts(cx: &mut TestAppContext) {
                 .unwrap()
                 .ends_with(" / D")
         );
+        let enter_key = if cfg!(target_os = "macos") {
+            "\u{23ce}"
+        } else {
+            "Enter"
+        };
+        assert_eq!(
+            window.find("board::FocusList").label(),
+            Some(
+                format!(
+                    "{}: {}",
+                    t!("help_focus_list"),
+                    t!("help_search_binding", keys = enter_key),
+                )
+                .as_str()
+            ),
+        );
 
         cx.clear_key_bindings();
         cx.bind_keys([gpui_kit::KeyBinding::new(
@@ -902,6 +926,100 @@ fn test_search_blur_during_composition_preserves_query_on_return(cx: &mut TestAp
             assert_eq!(board.filtered_record_id_at(0), Some(1));
         });
     }
+}
+
+#[gpui_kit::test]
+fn test_search_enter_focuses_list_and_escape_clears_query(cx: &mut TestAppContext) {
+    let mut first = record(3);
+    first.content = "match first".into();
+    let mut second = record(2);
+    second.content = "match second".into();
+    let mut other = record(1);
+    other.content = "other entry".into();
+    let (handle, board, rx) = open_board(cx, vec![first, second, other]);
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.press("/", cx);
+        window.input("match", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        assert_eq!(board.read(cx).filtered_record_len(), 2);
+        // Shift+Enter in search must not confirm while typing.
+        window.press("shift-enter", cx);
+        assert!(
+            board
+                .read(cx)
+                .search_input
+                .focus_handle(cx)
+                .is_focused(window)
+        );
+        assert!(!board.read(cx).copy_in_progress);
+
+        // Down adjusts selection while keeping focus in search.
+        window.press("down", cx);
+        assert_eq!(board.read(cx).selected_index, 1);
+        assert!(
+            board
+                .read(cx)
+                .search_input
+                .focus_handle(cx)
+                .is_focused(window)
+        );
+
+        // Enter commits search and moves focus to the list without copying.
+        window.press("enter", cx);
+        assert!(board.read(cx).focus_handle.is_focused(window));
+        assert!(
+            !board
+                .read(cx)
+                .search_input
+                .focus_handle(cx)
+                .is_focused(window)
+        );
+        assert_eq!(board.read(cx).search_input.read(cx).value(), "match");
+        assert_eq!(board.read(cx).filtered_record_len(), 2);
+        assert_eq!(board.read(cx).filtered_record_id_at(1), Some(2));
+        assert!(!board.read(cx).copy_in_progress);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(rx.try_recv().is_err());
+
+    cx.update_window(handle, |_, window, cx| {
+        // Now in list mode, Shift+Enter confirms the selected filtered record.
+        window.press("shift-enter", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(
+        matches!(rx.try_recv().unwrap(), CopyRequest::Text { text, .. } if text == "match second")
+    );
+    cx.update(|cx| board.update(cx, |board, _| board.invalidate_copy_confirmation()));
+
+    cx.update_window(handle, |_, window, cx| {
+        // Escape in search clears the query, restores full history, and focuses the list.
+        window.press("/", cx);
+        assert!(
+            board
+                .read(cx)
+                .search_input
+                .focus_handle(cx)
+                .is_focused(window)
+        );
+        window.press("escape", cx);
+        assert!(board.read(cx).focus_handle.is_focused(window));
+        assert!(board.read(cx).search_input.read(cx).value().is_empty());
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(
+        board.read_with(cx, |board, _| board.filtered_record_len()),
+        3
+    );
 }
 
 #[gpui_kit::test]
@@ -1921,7 +2039,7 @@ fn test_refresh_removed_selection_does_not_reuse_backing_index(cx: &mut TestAppC
     .unwrap();
     cx.run_until_parked();
     cx.update_window(handle, |_, window, cx| {
-        window.press("escape", cx);
+        window.press("enter", cx);
         window.press("down", cx);
         let view = board.read(cx);
         assert_eq!(

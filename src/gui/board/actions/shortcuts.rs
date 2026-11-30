@@ -6,9 +6,9 @@ use thiserror::Error;
 
 use super::{
     ActivePanel, ConfirmRecord, ConfirmSelection, ConfirmSelectionPlainText, CycleFilterNext,
-    CycleFilterPrev, DeleteRecord, FocusSearch, Hide, PreviewSelection, QUICK_SELECT_COUNT, Quit,
-    RopyBoard, SelectLeft, SelectNext, SelectPrev, SelectRight, ToggleFavorite,
-    ToggleFavoritesFilter, ToggleWindowPin,
+    CycleFilterPrev, DeleteRecord, FocusList, FocusSearch, Hide, PreviewSelection,
+    QUICK_SELECT_COUNT, Quit, RopyBoard, SelectLeft, SelectNext, SelectPrev, SelectRight,
+    ToggleFavorite, ToggleFavoritesFilter, ToggleWindowPin,
 };
 use crate::{
     config::{KeybindingSettings, Settings},
@@ -396,8 +396,7 @@ pub(crate) fn bind_application_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("up", SelectPrev, SEARCH),
         KeyBinding::new("down", SelectNext, SEARCH),
-        KeyBinding::new("enter", ConfirmSelection, SEARCH),
-        KeyBinding::new("shift-enter", ConfirmSelectionPlainText, SEARCH),
+        KeyBinding::new("enter", FocusList, SEARCH),
         KeyBinding::new("alt-right", CycleFilterNext, SEARCH),
         KeyBinding::new("alt-left", CycleFilterPrev, SEARCH),
         KeyBinding::new("alt-f", ToggleFavoritesFilter, SEARCH),

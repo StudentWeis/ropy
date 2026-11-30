@@ -38,7 +38,10 @@ use filtering::{ClearConfirmAction, filter_and_sort_record_indices};
 use gpui_kit::{
     AppContext, Bounds, Context, Entity, EntityInputHandler, FocusHandle, ListAlignment, ListState,
     Pixels, Point, ScrollHandle, Subscription, Window,
-    component::{WindowExt, input::InputState},
+    component::{
+        WindowExt,
+        input::{InputEvent, InputState},
+    },
 };
 pub(crate) use search::{ContentFilter, SearchOptions};
 use settings_editor::SettingsEditor;
@@ -147,7 +150,7 @@ pub(crate) struct RopyBoard {
     pub(crate) window_activation_subscription: Subscription,
     window_appearance_subscription: Subscription,
     theme_catalog_subscription: Subscription,
-    pub(crate) search_input_subscription: Subscription,
+    pub(crate) search_input_subscriptions: [Subscription; 2],
     pub(crate) search_input: Entity<InputState>,
     pub(crate) last_search_query: String,
     pub(crate) list_state: ListState,
@@ -356,7 +359,7 @@ impl RopyBoard {
         self.window_appearance_subscription = Self::observe_appearance(window, cx);
         self.theme_catalog_subscription = Self::observe_themes(window, cx);
         self.search_input = cx.new(|cx| InputState::new(window, cx));
-        self.search_input_subscription = Self::observe_search(&self.search_input, cx);
+        self.search_input_subscriptions = Self::observe_search(&self.search_input, cx);
         self.settings_editor = SettingsEditor::new(window, cx);
         if let Some(candidate) = pending_hotkey_save {
             self.settings_editor.hotkey.saving = true;
@@ -442,8 +445,8 @@ impl RopyBoard {
     fn observe_search(
         search_input: &Entity<InputState>,
         cx: &mut Context<'_, Self>,
-    ) -> Subscription {
-        cx.observe(search_input, |this, _, cx| {
+    ) -> [Subscription; 2] {
+        let query = cx.observe(search_input, |this, _, cx| {
             let next_query = this.search_input.read(cx).value().to_string();
             if !search_query_changed(&this.last_search_query, &next_query) {
                 return;
@@ -458,7 +461,13 @@ impl RopyBoard {
                 this.sync_filtered_records(cx);
             }
             cx.notify();
-        })
+        });
+        let focus = cx.subscribe(search_input, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Focus | InputEvent::Blur) {
+                cx.notify();
+            }
+        });
+        [query, focus]
     }
 
     pub(crate) fn new(
@@ -502,7 +511,7 @@ impl RopyBoard {
             ListAlignment::Top,
             gpui_kit::px(160.),
         );
-        let search_input_subscription = Self::observe_search(&search_input, cx);
+        let search_input_subscriptions = Self::observe_search(&search_input, cx);
 
         Self {
             records,
@@ -510,7 +519,7 @@ impl RopyBoard {
             window_activation_subscription,
             window_appearance_subscription,
             theme_catalog_subscription,
-            search_input_subscription,
+            search_input_subscriptions,
             search_input,
             last_search_query: String::new(),
             grid_scroll_handle: ScrollHandle::new(),
