@@ -1,14 +1,14 @@
 {
   "gpui-kit": {
-    "commit": "e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+    "commit": "7fa360ad951364126c9d76b4842e2765b054c19f",
     "path": ".agents/skills/gpui-kit",
     "sha256": "d14eecc90199bd2a9eb21c19adf8efb14ca37dff559ae11fdfad315b3c47b1c6",
-    "tag": "v0.11.0"
+    "tag": "v0.12.0"
   },
   "gpui-kit-design-guides": {
-    "commit": "e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+    "commit": "7fa360ad951364126c9d76b4842e2765b054c19f",
     "path": ".agents/skills/gpui-kit-design-guides",
     "sha256": "6455128a4503a36cdfaf47a2b7e86c54e599600132e76a6575d08ee3f0536703",
-    "tag": "v0.11.0"
+    "tag": "v0.12.0"
   }
 }

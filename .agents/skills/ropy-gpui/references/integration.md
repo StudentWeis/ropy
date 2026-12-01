@@ -1,12 +1,16 @@
-# Ropy integration with GPUI Kit 0.11.0
+# Ropy integration with GPUI Kit 0.12.0
 
 ## Source and refresh policy
 
-Checked against [GPUI Kit v0.11.0](https://github.com/longbridge/gpui-kit/releases/tag/v0.11.0), commit `e97fe438129c5e4ccab504f2e6fafd9a4e396bba`. Normal and development dependencies use 0.11.0; the default engine is `gpui-pre` 0.3.14. Optional GPUI Fast entries in Cargo.lock (now 0.1.19) do not mean Ropy switched rendering engines.
+Checked against [GPUI Kit v0.12.0](https://github.com/longbridge/gpui-kit/releases/tag/v0.12.0), commit `7fa360ad951364126c9d76b4842e2765b054c19f`. Normal and development dependencies use 0.12.0; the selected engine is `gpui-pre` 0.3.15. Optional GPUI Fast entries in Cargo.lock (now 0.1.20) do not mean Ropy switched rendering engines.
 
 Use the official `gpui-kit` and `gpui-kit-design-guides` skills alongside the `ropy-gpui` adapter for visible UI work. First read the relevant guide sections, then the component family convention, then verify the exact signature in the installed source. Keep Ropy-specific guidance in `ropy-gpui`; replace the two official skill directories only with an unmodified upstream snapshot. Upstream `script/check-ai` commands do not run in this repository.
 
 This reference adapts [GPUI Kit documentation](https://gpui-kit.com) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adding Ropy-specific scope, verification and recommendations. Code examples retain their upstream Apache-2.0 terms.
+
+## 0.12.0 migration
+
+Select `gpui-pre` explicitly in both dependency declarations because Ropy disables default features. When leaving the clipboard panel, use `InputState::is_composing()` to check for an active IME composition before unmarking text; a UTF-16 range is unnecessary for this decision.
 
 ## 0.11.0 migration
 
