@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.3] - 2026-12-01
+
+### 🚀 Features
+- Focus history list on enter in search by @StudentWeis in [#392](https://github.com/StudentWeis/ropy/pull/392)
+
+### 🐛 Bug Fixes
+- Protect history data and report capture failures by @StudentWeis in [#388](https://github.com/StudentWeis/ropy/pull/388)
+
+### ⚙️ Miscellaneous Tasks
+- Treat clippy warnings as errors (#390) by @StudentWeis in [#390](https://github.com/StudentWeis/ropy/pull/390)
+
 ## [0.7.2] - 2026-11-28
 
 ### 🐛 Bug Fixes
