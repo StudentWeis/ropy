@@ -424,13 +424,18 @@ mod tests {
         activate_from_hotkey(&cx.to_async(), None);
         cx.run_until_parked();
         let handle = cx.update(|cx| ensure_window(cx).unwrap());
+        cx.update_window(handle.into(), |_, window, cx| {
+            board(cx).unwrap().update(cx, |board, cx| {
+                board.set_window_pinned(window, true);
+                board.open_clear_confirm(ClearConfirmAction::AllHistory, window, cx);
+            });
+            window.render_frame(cx);
+        })
+        .unwrap();
+        // The dialog defers focus to its first tab stop after its first frame.
+        cx.run_until_parked();
         let dialog_focus = cx
             .update_window(handle.into(), |_, window, cx| {
-                board(cx).unwrap().update(cx, |board, cx| {
-                    board.set_window_pinned(window, true);
-                    board.open_clear_confirm(ClearConfirmAction::AllHistory, window, cx);
-                });
-                window.render_frame(cx);
                 window.focused(cx).expect("clear dialog focus")
             })
             .unwrap();

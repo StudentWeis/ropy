@@ -263,7 +263,7 @@ impl RopyBoard {
         if self.active_panel == ActivePanel::ClipboardList && panel != ActivePanel::ClipboardList {
             // The field leaves the render tree, but the board retains its input state.
             self.search_input.update(cx, |input, cx| {
-                if input.marked_text_range(window, cx).is_some() {
+                if input.is_composing() {
                     input.unmark_text(window, cx);
                 }
             });
