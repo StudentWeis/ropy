@@ -67,37 +67,84 @@ fi
             cwd=self.work, env=self.env, capture_output=True, text=True,
         )
 
-    def test_release_preparation_confirmation_controls_mutations_and_exit(self):
+    def prepare_release_fixture(self, changelog_text, version="0.1.1"):
         scripts = self.work / "scripts"
-        scripts.mkdir()
+        scripts.mkdir(exist_ok=True)
         shutil.copyfile(ROOT / "scripts/release_prepare.sh", scripts / "release_prepare.sh")
         manifest = self.work / "Cargo.toml"
         original = '[package]\nversion = "0.1.0"\n[package.metadata.bundle.bin.ropy]\nversion = "0.1.0"\n'
+        manifest.write_text(original)
+        changelog = self.work / "CHANGELOG.md"
+        changelog.write_text(changelog_text)
         precheck = scripts / "precheck.sh"
         precheck.write_text('#!/bin/sh\nprintf "%s\\n" preparation >> steps\n')
         precheck.chmod(0o755)
-        self.command("git", 'printf "%s\\n" changelog >> steps\n')
         self.command("dist", 'printf "%s\\n" plan >> steps\n')
-        env = dict(self.env, NEW_VERSION="0.1.1", GITHUB_TOKEN="fixture", DRY_RUN="false")
+        (self.work / "steps").unlink(missing_ok=True)
+        env = dict(self.env, NEW_VERSION=version, DRY_RUN="false")
+        return scripts / "release_prepare.sh", manifest, original, changelog, env
+
+    def test_release_preparation_confirmation_controls_mutations_and_exit(self):
+        initial_changelog = (
+            "# Changelog\n\n"
+            "## Unreleased\n\n"
+            "### Bug fixes\n\n"
+            "- Tray menu now restores window focus.\n\n"
+            "## [0.1.0] - 2026-01-01\n\n"
+            "### New features\n\n"
+            "- Add clipboard history.\n"
+        )
         for answer in ("n", "N", "", "y", "\n"):
             with self.subTest(answer=answer):
-                manifest.write_text(original)
-                (self.work / "CHANGELOG.md").write_text("original changelog\n")
-                (self.work / "steps").unlink(missing_ok=True)
+                script, manifest, original, changelog, env = self.prepare_release_fixture(
+                    initial_changelog
+                )
                 result = subprocess.run(
-                    ["bash", str(scripts / "release_prepare.sh")], cwd=self.work,
+                    ["bash", str(script)], cwd=self.work,
                     env=env, input=answer, capture_output=True, text=True,
                 )
                 if answer in ("y", "\n"):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn('version = "0.1.1"', manifest.read_text())
+                    updated = changelog.read_text()
+                    self.assertIn("## Unreleased\n\n## [0.1.1] - ", updated)
+                    self.assertIn("- Tray menu now restores window focus.\n\n## [0.1.0] - 2026-01-01\n", updated)
                     self.assertEqual((self.work / "steps").read_text().splitlines(),
-                                     ["preparation", "changelog", "plan"])
+                                     ["preparation", "plan"])
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(manifest.read_text(), original)
-                    self.assertEqual((self.work / "CHANGELOG.md").read_text(), "original changelog\n")
+                    self.assertEqual(changelog.read_text(), initial_changelog)
                     self.assertFalse((self.work / "steps").exists())
+
+    def test_release_preparation_rejects_empty_unreleased_changelog(self):
+        empty_changelog = "# Changelog\n\n## Unreleased\n\n## [0.1.0] - 2026-01-01\n"
+        script, _, _, changelog, env = self.prepare_release_fixture(empty_changelog)
+        result = subprocess.run(
+            ["bash", str(script)], cwd=self.work,
+            env=env, input="y", capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unreleased", result.stderr)
+        self.assertEqual(changelog.read_text(), empty_changelog)
+        self.assertEqual((self.work / "steps").read_text().splitlines(), ["preparation"])
+
+    def test_release_preparation_preserves_existing_release_section(self):
+        precooked = (
+            "# Changelog\n\n"
+            "## Unreleased\n\n"
+            "## [0.1.1] - 2026-02-01\n\n"
+            "### Bug fixes\n\n"
+            "- Tray menu now restores window focus.\n"
+        )
+        script, _, _, changelog, env = self.prepare_release_fixture(precooked)
+        result = subprocess.run(
+            ["bash", str(script)], cwd=self.work,
+            env=env, input="y", capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(changelog.read_text(), precooked)
+        self.assertEqual((self.work / "steps").read_text().splitlines(), ["preparation", "plan"])
 
     def test_version_dry_run_selects_only_the_desktop_package(self):
         self.command("cargo", "printf '%s\\n' \"$@\"\n")

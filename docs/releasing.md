@@ -113,13 +113,13 @@ Read the protection endpoint back to confirm the result. It requires a PR withou
 
 ## Protected release sequence
 
-Prepare the version and changelog on a branch and merge them through a PR before pushing a version tag. With cargo-release, use its preparation-only options:
+Prepare the version and changelog on a branch and merge them through a PR before pushing a version tag. Review `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md) against the previous release tag so all user-visible changes are present and follow [contribution-flow](../.agents/skills/contribution-flow/SKILL.md#changelog). With cargo-release, use its preparation-only options:
 
 ```sh
 scripts/update_version.sh <version> --execute --no-tag --no-push
 ```
 
-Use `scripts/update_version.sh patch` for a dry-run patch bump. Explicit versions, including prereleases such as `0.6.0-beta`, are accepted; preparation updates the version/changelog, runs checks and creates a local commit. Review the generated diff and follow [contribution-flow](../.agents/skills/contribution-flow/SKILL.md) for the PR and explicit merge authorization.
+Use `scripts/update_version.sh patch` for a dry-run patch bump. Explicit versions, including prereleases such as `0.6.0-beta`, are accepted; preparation updates the version, promotes `## Unreleased` into `## [<version>] - <date>` (keeping `## Unreleased` at the top), runs checks and creates a local commit. Review the generated diff and follow [contribution-flow](../.agents/skills/contribution-flow/SKILL.md) for the PR and explicit merge authorization.
 
 After the preparation PR merges, wait for main CI to succeed. Tag the merged commit (not the pre-rebase branch commit). The release manifest job queries the `ci.yml` workflow's push runs on main for that exact SHA, and accepts only the latest run when completed successfully. Missing, running, cancelled, skipped or failed runs block publication. API errors also fail closed. Once CI succeeds, retry the failed Release jobs; do not move an existing published tag.
 

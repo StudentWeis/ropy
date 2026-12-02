@@ -41,17 +41,58 @@ perl -i -0777 -pe "s/(\[package\.metadata\.bundle\.bin\.ropy\]\n(?:.*\n)*?versio
 # Check code formatting, linting, and tests before release
 ./scripts/precheck.sh
 
-# Generate changelog for the new release
-if [[ -z "${GITHUB_TOKEN:-}" ]]; then
-	if ! GITHUB_TOKEN="$(gh auth token)"; then
-		echo "Error: failed to get a GitHub token from gh; run 'gh auth login' first." >&2
-		exit 1
-	fi
-fi
-GITHUB_TOKEN="$GITHUB_TOKEN" git cliff --unreleased --tag "$release_version" --prepend CHANGELOG.md
-# Remove HTML comment markers (e.g., <!-- 0 -->) from CHANGELOG.md
-# These markers are added by git-cliff as placeholders for version numbers
-perl -i -pe 's/<!-- \d+ -->//g' CHANGELOG.md
+# Promote ## Unreleased entries in CHANGELOG.md to the new release section
+python3 - "$release_version" <<'PY'
+import datetime
+import re
+import sys
+from pathlib import Path
+
+version = sys.argv[1]
+changelog = Path("CHANGELOG.md")
+if not changelog.is_file():
+    sys.exit("Error: CHANGELOG.md not found.")
+
+text = changelog.read_text(encoding="utf-8")
+release_heading = re.compile(
+    rf"^##\s+(?:\[v?{re.escape(version)}\](?:\([^)]*\))?|v?{re.escape(version)})(?:\s[^\n]*)?$",
+    re.MULTILINE,
+)
+existing = release_heading.search(text)
+if existing:
+    rest = text[existing.end():]
+    next_heading = re.search(r"^##\s+", rest, re.MULTILINE)
+    body = (rest[:next_heading.start()] if next_heading else rest).strip()
+    if not body:
+        sys.exit(f"Error: CHANGELOG.md section for {version} is empty.")
+    sys.exit(0)
+
+unreleased = re.search(r"^##\s+\[?Unreleased\]?\s*$", text, re.MULTILINE)
+if not unreleased:
+    sys.exit(
+        f"Error: CHANGELOG.md must contain a '## Unreleased' or '## [{version}]' section."
+    )
+
+after_unreleased = text[unreleased.end():]
+next_section = re.search(r"^##\s+", after_unreleased, re.MULTILINE)
+section_end = unreleased.end() + next_section.start() if next_section else len(text)
+entries = text[unreleased.end():section_end].strip()
+if not entries:
+    sys.exit(
+        f"Error: '## Unreleased' in CHANGELOG.md has no entries for {version}; "
+        "add user-visible release notes before running release preparation."
+    )
+
+today = datetime.date.today().isoformat()
+prefix = text[:unreleased.start()]
+suffix = text[section_end:].lstrip("\n")
+updated = f"{prefix}## Unreleased\n\n## [{version}] - {today}\n\n{entries}\n"
+if suffix:
+    updated += f"\n{suffix}"
+if not updated.endswith("\n"):
+    updated += "\n"
+changelog.write_text(updated, encoding="utf-8")
+PY
 
 # Verify dist plan
 dist plan

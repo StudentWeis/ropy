@@ -34,4 +34,5 @@ If the user explicitly requested skipping the Issue, record that request here. -
 - [ ] Branch is rebased onto latest `origin/main` and intermediate commits are squashed into clean, atomic commit(s) before merge
 - [ ] No hardcoded user-facing strings — i18n keys added to all locale files
 - [ ] Errors defined with `thiserror` (no manual `impl Display/Error`)
+- [ ] `CHANGELOG.md` updated under `## Unreleased` for user-visible changes (or N/A)
 - [ ] No unrelated changes mixed in
