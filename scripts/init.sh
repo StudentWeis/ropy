@@ -4,8 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 DIST_VERSION="$(python3 -c 'import tomllib; print(tomllib.load(open("dist-workspace.toml", "rb"))["dist"]["cargo-dist-version"])')"
-# hk.pkl pins the Pkl config package to a release; install the same hk version so
-# the builtin definitions and the binary cannot drift apart.
+# Install the hk version declared by the project; hk supplies the Pkl modules.
 HK_VERSION="$(sed -n 's/^min_hk_version = "\(.*\)"$/\1/p' hk.pkl)"
 if [[ -z "$HK_VERSION" ]]; then
 	echo "hk.pkl must declare min_hk_version; setup installs the matching hk version from it." >&2
