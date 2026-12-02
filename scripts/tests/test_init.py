@@ -67,7 +67,7 @@ class SetupTests(unittest.TestCase):
                 self.assertEqual(self.log.read_text().splitlines(), [
                     "install cargo-binstall",
                     f"binstall hk@{hk_version} cargo-dist@{dist_version} "
-                    "cargo-release git-cliff cargo-outdated",
+                    "cargo-release cargo-outdated",
                     f"hooks in {self.repository}",
                 ])
 
