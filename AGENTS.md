@@ -17,7 +17,7 @@
 
 Any code change in this repository — by a human or an AI agent — MUST follow the contribution SOP defined in the [`contribution-flow`](./.agents/skills/contribution-flow/SKILL.md) skill.
 
-That skill owns the process: when to open an Issue, branch naming, gate selection, Conventional Commits, `scripts/precheck.sh` usage and the squash merge message. It does not own the checklists: `.github/ISSUE_TEMPLATE/` holds the Issue forms and `.github/PULL_REQUEST_TEMPLATE.md` holds the PR self-check, so change both together with the skill.
+That skill owns the process: when to open an Issue, branch naming, gate selection, commit and PR conventions, `scripts/precheck.sh` usage, pre-merge squash-rebase and rebase merge authorization. It does not own the checklists: `.github/ISSUE_TEMPLATE/` holds the Issue forms and `.github/PULL_REQUEST_TEMPLATE.md` holds the PR self-check, so change both together with the skill.
 
 ## Project Documentation
 

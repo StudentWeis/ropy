@@ -6,7 +6,7 @@
 
 ## 准备修改
 
-1. 按照 [contribution-flow](.agents/skills/contribution-flow/SKILL.md) 执行 Issue → 分支 → PR → Squash Merge。分支与提交命名、门禁选择、precheck、合并授权和 squash 合并信息以该流程为准。检查项以 [Issue 表单](.github/ISSUE_TEMPLATE/)和 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md)为准。
+1. 按照 [contribution-flow](.agents/skills/contribution-flow/SKILL.md) 执行 Issue → 分支 → PR → Rebase Merge。分支与提交命名、门禁选择、precheck、合并前本地 squash-rebase 与合并授权以该流程为准。检查项以 [Issue 表单](.github/ISSUE_TEMPLATE/)和 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md)为准。
 2. 按[开发指南](docs/development.md)准备工具链和原生依赖。代码规范见 [AGENTS.md](AGENTS.md)，模块边界见[架构](docs/architecture.md)。
 3. 按[测试指南](docs/testing.md)选择测试。代码、检查、模板、配置和资源改动执行 `./scripts/precheck.sh`；仅修改 Markdown 和 agent 说明时执行 `./scripts/precheck.sh --check --light`。单独的资源检查不能替代所选门禁。
 

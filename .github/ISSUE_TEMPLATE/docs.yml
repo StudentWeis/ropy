@@ -1,6 +1,6 @@
 name: Documentation
 description: Fix, extend or reorganize project documentation.
-title: "docs: <short summary>"
+title: "<short summary>"
 labels: ["documentation"]
 body:
   - type: textarea

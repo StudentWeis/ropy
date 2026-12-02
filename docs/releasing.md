@@ -121,7 +121,7 @@ scripts/update_version.sh <version> --execute --no-tag --no-push
 
 Use `scripts/update_version.sh patch` for a dry-run patch bump. Explicit versions, including prereleases such as `0.6.0-beta`, are accepted; preparation updates the version/changelog, runs checks and creates a local commit. Review the generated diff and follow [contribution-flow](../.agents/skills/contribution-flow/SKILL.md) for the PR and explicit merge authorization.
 
-After the preparation PR merges, wait for main CI to succeed. Tag the merged commit (not the pre-squash branch commit). The release manifest job queries the `ci.yml` workflow's push runs on main for that exact SHA, and accepts only the latest run when completed successfully. Missing, running, cancelled, skipped or failed runs block publication. API errors also fail closed. Once CI succeeds, retry the failed Release jobs; do not move an existing published tag.
+After the preparation PR merges, wait for main CI to succeed. Tag the merged commit (not the pre-rebase branch commit). The release manifest job queries the `ci.yml` workflow's push runs on main for that exact SHA, and accepts only the latest run when completed successfully. Missing, running, cancelled, skipped or failed runs block publication. API errors also fail closed. Once CI succeeds, retry the failed Release jobs; do not move an existing published tag.
 
 The check lives in the existing update-manifest job, so it adds no runner or extra job. It runs after packaging and before publication. Generated Release workflow changes must continue to come from cargo-dist configuration.
 

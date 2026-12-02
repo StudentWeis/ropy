@@ -44,8 +44,8 @@ footer = """
 trim = true
 
 [git]
-# Use conventional commits when available, fall back otherwise
-conventional_commits = true
+# Commit subjects describe observable outcomes without Conventional Commits prefixes
+conventional_commits = false
 filter_unconventional = false
 
 # Keep newest commits first
@@ -53,5 +53,11 @@ sort_commits = "newest"
 
 # Optional: small commit preprocessors
 commit_preprocessors = [
-  { pattern = '\\((\\w+\\s)?#([0-9]+)\\)', replace = "" }
+  { pattern = '\\((\\w+\\s)?#([0-9]+)\\)', replace = "" },
+]
+
+commit_parsers = [
+  { message = "^Release v?[0-9]", skip = true },
+  { message = "^chore\\(release\\):", skip = true },
+  { message = ".*", group = "Changes" },
 ]
