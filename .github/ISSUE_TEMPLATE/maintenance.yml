@@ -1,23 +1,8 @@
 name: Maintenance
-description: Plan a chore, CI, build, test-only, style, performance or revert change.
-title: "chore: <short summary>"
+description: Plan a maintenance, CI, build, dependency, test-only, style, performance or revert change.
+title: "<short summary>"
 labels: ["maintenance"]
 body:
-  - type: dropdown
-    id: type
-    attributes:
-      label: Commit Type
-      description: Use the same type in the branch, commits and PR title.
-      options:
-        - chore
-        - ci
-        - build
-        - test
-        - style
-        - perf
-        - revert
-    validations:
-      required: true
   - type: textarea
     id: current
     attributes:

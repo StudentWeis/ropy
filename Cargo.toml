@@ -178,7 +178,7 @@ dist = true
 
 [package.metadata.release]
 tag-name = "{{version}}"
-pre-release-commit-message = "chore(release): release {{crate_name}} {{version}}"
+pre-release-commit-message = "Release v{{version}}"
 pre-release-hook = ["bash", "scripts/release_prepare.sh"]
 
 # macOS specific settings

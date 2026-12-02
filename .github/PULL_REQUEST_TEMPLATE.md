@@ -1,8 +1,7 @@
 <!--
-PR title MUST follow Conventional Commits, e.g.:
-  feat(gui): add grid layout mode
-  fix(clipboard): handle empty selection on X11
-Follow .agents/skills/contribution-flow/SKILL.md for the contribution SOP.
+PR title follows the commit rules in .agents/skills/contribution-flow/SKILL.md:
+imperative observable outcome, no Conventional Commits type: prefix, ~70 chars max.
+Example: Keep clipboard history when capture fails
 -->
 
 ## Summary
@@ -30,9 +29,9 @@ If the user explicitly requested skipping the Issue, record that request here. -
 
 ## Self-Check
 
-- [ ] PR title follows Conventional Commits
+- [ ] PR title describes the observable outcome and follows repository commit rules
 - [ ] The selected gate passes locally: `scripts/precheck.sh`, or `scripts/precheck.sh --check --light` for Markdown-only changes
-- [ ] The squash message summarizes the change instead of listing every commit subject
+- [ ] Branch is rebased onto latest `origin/main` and intermediate commits are squashed into clean, atomic commit(s) before merge
 - [ ] No hardcoded user-facing strings — i18n keys added to all locale files
 - [ ] Errors defined with `thiserror` (no manual `impl Display/Error`)
 - [ ] No unrelated changes mixed in

@@ -1,6 +1,6 @@
 name: Bug Report
 description: Report a defect in Ropy.
-title: "fix: <short summary>"
+title: "<short summary>"
 labels: ["bug"]
 body:
   - type: textarea

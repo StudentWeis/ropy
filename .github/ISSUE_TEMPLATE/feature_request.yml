@@ -1,6 +1,6 @@
 name: Feature Request
 description: Propose a new feature or enhancement.
-title: "feat: <short summary>"
+title: "<short summary>"
 labels: ["enhancement"]
 body:
   - type: textarea

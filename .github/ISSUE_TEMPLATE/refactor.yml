@@ -1,6 +1,6 @@
 name: Refactor / Tech Debt
 description: Propose internal cleanup, refactoring, or technical-debt repayment with no user-visible change.
-title: "refactor: <short summary>"
+title: "<short summary>"
 labels: ["refactor"]
 body:
   - type: textarea
