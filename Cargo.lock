@@ -6461,7 +6461,7 @@ dependencies = [
 
 [[package]]
 name = "ropy"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "ashpd 0.14.3",
  "async-channel",
