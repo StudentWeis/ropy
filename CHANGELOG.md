@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Improvements
+
+- Detect Homebrew Cask installations from Caskroom bundle links instead of requiring an in-bundle marker.
+
 ## [0.7.3] - 2026-12-01
 
 ### 🚀 Features
