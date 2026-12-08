@@ -65,7 +65,7 @@ scoop install ropy
 
 ### Linux (X11 and Wayland)
 
-- **Arch Linux**: Build `ropy-bin` using the [AUR packaging instructions](packaging/aur/README.md) (check publishing and validation steps there before assuming AUR availability).
+- **Arch Linux (x86_64)**: Install [`ropy-bin` from AUR](https://aur.archlinux.org/packages/ropy-bin). See the [Arch installation guide](packaging/aur/README.md#install-from-aur) for commands.
 - **Wayland**: Current source supports native Wayland without XWayland or `DISPLAY` (check release notes for pre-built binaries) and opens the window via `ropy --show`. Clipboard capture requires `data-control` and auto-paste requires `virtual-keyboard`; native Sway is tested, while GNOME, KDE, and Niri are unvalidated. See the [Wayland guide](docs/wayland.md) for activation, floating rules, and capability limits.
 
 ### Build from source

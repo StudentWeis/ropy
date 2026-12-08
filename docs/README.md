@@ -10,7 +10,7 @@ Start with the [English README](../README.md) or [中文 README](../README.zh-CN
 | Change history shortcuts or remove an alias | [History shortcuts](keybindings.md) |
 | Create, import, edit or reload a personal theme | [Custom themes](themes.md) |
 | Set up native Wayland activation and understand compositor limits | [Native Wayland support](wayland.md) |
-| Build or maintain the Arch binary package | [AUR packaging](../packaging/aur/README.md) |
+| Install or maintain the Arch binary package | [AUR packaging](../packaging/aur/README.md) |
 
 ## Contribute and understand the implementation
 

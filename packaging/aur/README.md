@@ -1,21 +1,33 @@
 # AUR packaging
 
-`ropy-bin/` contains the recipe for installing official Ropy Linux release binaries on Arch Linux (`x86_64` only). ARM64 is not included in this package. The recipe does not compile Rust code. Its presence in this repository does not mean the package has been published to AUR.
+[`ropy-bin`](https://aur.archlinux.org/packages/ropy-bin) packages Ropy's prebuilt Linux release for Arch Linux on `x86_64`. It does not compile Rust code or support ARM64. For other platforms, see the [documentation index](../../docs/README.md).
 
-For other installation paths and maintainer guides, use the [documentation index](../../docs/README.md). Commands begin at the Ropy repository root unless they explicitly change into a build or AUR checkout.
+## Install from AUR
 
-## Build locally
+Use the live AUR package, not the historical `0.7.0-1` recipe under `packaging/aur/ropy-bin/` in the Ropy repository.
 
-Install `base-devel`, then build as a regular user in a temporary directory to keep downloaded sources and packages out of the repository:
+If you already use an AUR helper, install with one of these commands:
+
+```sh
+yay -S ropy-bin
+# or
+paru -S ropy-bin
+```
+
+Without a helper, install Arch's `base-devel` and `git` packages first. Clone the live recipe into a temporary directory as a regular user:
 
 ```sh
 workdir=$(mktemp -d)
-cp packaging/aur/ropy-bin/{PKGBUILD,.SRCINFO,ropy.desktop} "$workdir/"
-cd "$workdir"
+git clone https://aur.archlinux.org/ropy-bin.git "$workdir/ropy-bin" && cd "$workdir/ropy-bin"
+```
+
+Review `PKGBUILD` and the other files in that checkout before building. From the AUR checkout, run:
+
+```sh
 makepkg -si
 ```
 
-Review `PKGBUILD` before running it. `makepkg -si` uses pacman to install missing dependencies and the completed package; it may request administrator authentication. Launch Ropy from the application menu or run `ropy --show`.
+`makepkg -si` uses pacman to install missing dependencies and the completed package; it may request administrator authentication. Launch Ropy from the application menu or run `ropy --show`.
 
 The package installs the executable to `/usr/bin/ropy`, where Ropy disables in-app installation of updates. Update through the package manager instead. It does not enable autostart, launch the application during installation, or change compositor settings. See the [Wayland guide](../../docs/wayland.md) for desktop-specific setup and capability limits. Global shortcuts through a portal require `xdg-desktop-portal` and a compatible desktop backend; installing the portal alone does not guarantee support.
 
@@ -39,23 +51,9 @@ Dependencies include the release ELF's direct dependencies and the dynamically l
 
 ## Publish to AUR
 
-Prerequisites: an AUR account, its registered SSH public key, a verified AUR SSH host key, and a package name that is available or maintained by that account. Keep the AUR checkout separate from the Ropy checkout.
+Normal publication is automated by [the AUR workflow](../../.github/workflows/aur.yml). For a manual update, use the [recovery steps below](#update-a-release), not the historical recipe in this repository.
 
-From the Ropy repository root:
-
-```sh
-aur_parent=$(mktemp -d)
-git clone ssh://aur@aur.archlinux.org/ropy-bin.git "$aur_parent/ropy-bin"
-cp packaging/aur/ropy-bin/{PKGBUILD,.SRCINFO,ropy.desktop} "$aur_parent/ropy-bin/"
-cd "$aur_parent/ropy-bin"
-makepkg --printsrcinfo > .SRCINFO
-git add PKGBUILD .SRCINFO ropy.desktop
-git diff --cached
-git commit -m "Add ropy-bin 0.6.2"
-git push origin master
-```
-
-If authentication, host verification or the push fails, resolve that failure before announcing availability. Do not bypass SSH host verification. Do not commit downloaded archives, build directories or built packages to AUR. After the push succeeds and the AUR package page is visible, users can install with `yay -S ropy-bin` or `paru -S ropy-bin`.
+Manual publishing requires an AUR account authorized to maintain `ropy-bin`, its registered SSH public key, and a verified AUR SSH host key. Keep the AUR checkout separate from the Ropy checkout. Do not bypass host verification or commit archives, build directories, or built packages to AUR.
 
 ## Update a release
 
