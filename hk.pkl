@@ -1,7 +1,7 @@
 amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
-min_hk_version = "2.15.0"
+min_hk_version = "2.16.0"
 fail_fast = false
 recheck_after_fix = true
 
@@ -55,7 +55,11 @@ steps {
   ["check-added-large-files"] = (Builtins.check_added_large_files) { allow_binary = true }
   ["check-merge-conflict"] = Builtins.check_merge_conflict
   ["check-case-conflict"] = (Builtins.check_case_conflict) { allow_binary = true }
-  // Rust inner attributes (`#![...]`) trigger shebang false positives, and helper Python scripts are invoked via `python3`.
+  ["check-shebang-scripts-are-executable"] = (Builtins.check_shebang_scripts_are_executable) {
+    // Helper Python scripts are invoked via `python3`, and build_macos_dmg.sh is invoked via `bash`.
+    exclude = List("scripts/**/*.py", "scripts/build_macos_dmg.sh")
+    depends = List("fix-byte-order-marker")
+  }
   ["check-executables-have-shebangs"] = (Builtins.check_executables_have_shebangs) {
     depends = List("fix-byte-order-marker")
   }
