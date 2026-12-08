@@ -186,30 +186,29 @@ pub(crate) fn send_open_about(cx: &mut App) {
 }
 
 fn open_panel(panel: super::board::ActivePanel, cx: &mut App) {
-    let Some(window_handle) = super::window::ensure_window(cx) else {
-        return;
-    };
-    let _ = cx.update_window(window_handle.into(), |_, window, cx| {
-        if let Some(board) = super::window::board(cx) {
-            board.update(cx, |board, cx| {
-                if window.has_active_dialog(cx) {
+    super::window::with_window(cx, move |window_handle, cx| {
+        let _ = cx.update_window(window_handle.into(), |_, window, cx| {
+            if let Some(board) = super::window::board(cx) {
+                board.update(cx, |board, cx| {
+                    if window.has_active_dialog(cx) {
+                        board.activate_popup(window, cx);
+                        return;
+                    }
+                    board.cancel_shortcut_recording(cx);
+                    if board.settings_editor.hotkey.recording {
+                        board.cancel_hotkey_recording(window, cx);
+                    }
+                    board.set_active_panel(panel, window, cx);
+                    if panel == super::board::ActivePanel::Settings {
+                        board
+                            .settings_editor
+                            .panel_state
+                            .window_opacity_slider_visible = true;
+                    }
                     board.activate_popup(window, cx);
-                    return;
-                }
-                board.cancel_shortcut_recording(cx);
-                if board.settings_editor.hotkey.recording {
-                    board.cancel_hotkey_recording(window, cx);
-                }
-                board.set_active_panel(panel, window, cx);
-                if panel == super::board::ActivePanel::Settings {
-                    board
-                        .settings_editor
-                        .panel_state
-                        .window_opacity_slider_visible = true;
-                }
-                board.activate_popup(window, cx);
-            });
-        }
+                });
+            }
+        });
     });
 }
 

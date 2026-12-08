@@ -70,20 +70,28 @@ pub(crate) fn run(ready: PathBuf) -> Result<(), BenchmarkError> {
         cx.set_global(GlobalSettings::new(settings));
         cx.set_global(GlobalRepository::new(Some(repository)));
         let (copy_tx, _copy_rx) = async_channel::unbounded();
-        crate::gui::create_window(
+        let opening = crate::gui::create_window(
             cx,
             Arc::new(RwLock::new(records)),
             Arc::new(Mutex::default()),
             copy_tx,
         );
-        // Publish atomically only after the real hidden board has been created.
-        let pending = ready.with_extension("pending");
-        if std::fs::write(&pending, readiness)
-            .and_then(|()| std::fs::rename(pending, &ready))
-            .is_err()
-        {
-            cx.quit();
-        }
+        cx.spawn(async move |cx| {
+            if let Err(error) = opening.await {
+                tracing::error!(%error, "failed to create benchmark window");
+                cx.update(|cx| cx.quit());
+                return;
+            }
+            // Publish atomically only after the real hidden board has been created.
+            let pending = ready.with_extension("pending");
+            if std::fs::write(&pending, readiness)
+                .and_then(|()| std::fs::rename(pending, &ready))
+                .is_err()
+            {
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
     });
     Ok(())
 }

@@ -114,14 +114,14 @@ mod tests {
     fn test_records_scrollbar_gutter_click_scrolls_history(cx: &mut TestAppContext) {
         let scroll_handle = ScrollHandle::default();
         let handle = scroll_handle.clone();
-        let window = cx.update(|cx: &mut App| {
+        let window = crate::gui::app::wait_for_test_window(cx, |cx: &mut App| {
             gpui_kit::init(cx);
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| ScrollbarFixture { handle })
             })
-            .expect("open scrollbar fixture")
-            .0
-        });
+        })
+        .expect("open scrollbar fixture")
+        .0;
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             let bounds = window.find("board").bounds();

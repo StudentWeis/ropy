@@ -115,6 +115,25 @@ fn test_preview_hold_opens_bounded_window_and_release_in_either_window_closes_it
 }
 
 #[gpui_kit::test]
+fn test_text_preview_released_during_window_open_stays_closed(cx: &mut TestAppContext) {
+    let (main, board, _) = open_board(cx, vec![record(1)]);
+    cx.update_window(main, |_, window, cx| {
+        board.update(cx, |board, _| {
+            board.settings_editor.panel_state.space_preview_enabled = true;
+        });
+        window.key_down("space", false, cx);
+        assert!(board.read(cx).preview_open_request.is_some());
+        window.key_up("space", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.read(|cx| {
+        assert_eq!(cx.windows(), vec![main]);
+        assert!(board.read(cx).preview_window.is_none());
+    });
+}
+
+#[gpui_kit::test]
 fn test_image_preview_released_during_preparation_stays_closed(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("preview.png");
@@ -348,6 +367,7 @@ fn test_preview_parent_close_removes_child_and_empty_or_disabled_history_does_no
         window.key_down("space", false, cx);
     })
     .unwrap();
+    cx.run_until_parked();
     cx.update(|cx| assert_eq!(cx.windows().len(), 2));
     cx.update_window(main, |_, window, _| window.remove_window())
         .unwrap();
@@ -374,6 +394,7 @@ fn test_preview_focus_transfer_survives_main_deactivation_then_external_focus_cl
         window.key_down("space", false, cx);
     })
     .unwrap();
+    cx.run_until_parked();
     let preview = cx.update(|cx| {
         cx.windows()
             .into_iter()
@@ -420,6 +441,7 @@ fn test_preview_long_text_scrolls_to_untruncated_tail(cx: &mut TestAppContext) {
         window.key_down("space", false, cx);
     })
     .unwrap();
+    cx.run_until_parked();
     let preview = cx.update(|cx| {
         cx.windows()
             .into_iter()
@@ -470,19 +492,20 @@ fn test_preview_follows_main_window_origin(cx: &mut TestAppContext) {
         (point(px(1480.), px(60.)), false),
     ] {
         let main_bounds = gpui_kit::Bounds::new(main_origin, size(px(400.), px(550.)));
-        let (main, board) = cx.update(|cx| {
+        let (main, board) = crate::gui::app::wait_for_test_window(cx, |cx| {
+            let tx = tx.clone();
             gpui_kit::open_window(
                 gpui_kit::WindowOptions {
                     window_bounds: Some(gpui_kit::WindowBounds::Windowed(main_bounds)),
                     ..Default::default()
                 },
                 cx,
-                |window, cx| {
+                move |window, cx| {
                     cx.new(|cx| {
                         let mut board = RopyBoard::new(
                             Arc::new(RwLock::new(vec![record(1)])),
                             Arc::new(Mutex::new(CopyTracker::default())),
-                            tx.clone(),
+                            tx,
                             window,
                             cx,
                         );
@@ -493,8 +516,8 @@ fn test_preview_follows_main_window_origin(cx: &mut TestAppContext) {
                     })
                 },
             )
-            .expect("open main board")
-        });
+        })
+        .expect("open main board");
         cx.update_window(main, |_, window, cx| {
             window.key_down("space", false, cx);
         })
@@ -871,14 +894,14 @@ fn test_grid_space_preview_docks_next_to_selected_column_and_row(cx: &mut TestAp
         crate::gui::board::bind_application_keys(cx);
     });
     let main_bounds = gpui_kit::Bounds::new(point(px(760.), px(265.)), size(px(400.), px(550.)));
-    let (main, board) = cx.update(|cx| {
+    let (main, board) = crate::gui::app::wait_for_test_window(cx, |cx| {
         gpui_kit::open_window(
             gpui_kit::WindowOptions {
                 window_bounds: Some(gpui_kit::WindowBounds::Windowed(main_bounds)),
                 ..Default::default()
             },
             cx,
-            |window, cx| {
+            move |window, cx| {
                 cx.new(|cx| {
                     let mut board = RopyBoard::new(
                         Arc::new(RwLock::new(vec![
@@ -901,8 +924,8 @@ fn test_grid_space_preview_docks_next_to_selected_column_and_row(cx: &mut TestAp
                 })
             },
         )
-        .expect("open main board")
-    });
+    })
+    .expect("open main board");
     cx.update_window(main, |_, window, cx| {
         window.render_frame(cx);
         window.key_down("space", false, cx);
@@ -982,13 +1005,15 @@ fn test_hover_preview_is_replaced_by_hold_preview(cx: &mut TestAppContext) {
             "main board should still have focus"
         );
         window.key_down("space", false, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.read(|cx| {
         assert!(
             board.read(cx).is_hold_preview_active(),
             "space should replace hover preview with hold preview"
         );
-    })
-    .unwrap();
-    cx.run_until_parked();
+    });
     let preview = cx.update(|cx| {
         assert_eq!(cx.windows().len(), 2);
         cx.windows()

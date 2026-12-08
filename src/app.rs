@@ -244,67 +244,93 @@ pub(crate) fn launch(#[cfg(target_os = "linux")] instance: crate::linux::Instanc
         cx.background_spawn(crate::clipboard::writer::write_clipboard(copy_rx))
             .detach();
 
-        let window_handle =
-            crate::gui::create_window(cx, shared_records, last_copy.clone(), copy_tx);
-        if let Some(repo) = GlobalRepository::global(cx).cloned() {
-            let clipboard_rx =
-                start_clipboard_monitor(cx, repo.images_dir().to_path_buf(), last_copy);
-            start_clipboard_event_handler(repo, clipboard_rx, cx);
-        }
-        let hotkey_tx = setup_hotkey_listener(settings.hotkey.activation_key, cx);
-        // Tray initialization needs the active locale; the resulting
-        // handle is stashed in the global so menu refreshes after a
-        // language change can reach it.
-        let tray = crate::gui::start_tray_handler(cx);
-        crate::gui::tray::TrayState::install(cx, tray);
-
-        let board_view = window_handle
-            .update(cx, |root, _, _cx| {
-                root.view().clone().downcast::<RopyBoard>().ok()
-            })
-            .ok()
-            .flatten();
-
-        if let Some(board) = &board_view {
-            board.update(cx, |board, _| {
-                board.set_hotkey_tx(hotkey_tx);
+        let opening = crate::gui::create_window(cx, shared_records, last_copy.clone(), copy_tx);
+        cx.spawn(async move |cx| {
+            let window_handle = opening.await.unwrap_or_else(|error| {
+                tracing::error!(%error, "fatal: failed to create window");
+                std::process::exit(1);
             });
-
-            board.update(cx, |board, cx| board.refresh_records_from_repository(cx));
-            board.update(cx, RopyBoard::start_update_checks);
-            cx.spawn(async move |cx| {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(2))
-                    .await;
-                if repository_ready
-                    && let Err(error) = crate::updater::transaction::confirm_startup()
-                {
-                    tracing::error!(%error, "failed to confirm updated application startup");
-                }
-            })
-            .detach();
-        } else {
-            tracing::error!("failed to downcast root view to RopyBoard");
-        }
-
-        #[cfg(target_os = "linux")]
-        {
-            let _ = window_handle
-                .update(cx, |_, window, _| crate::gui::window::initialize(window))
-                .map(|result| {
-                    if let Err(error) = result {
-                        tracing::error!(%error, "failed to initialize X11 popup control");
-                    }
-                });
-        }
-        #[cfg(target_os = "linux")]
-        let show_on_start = instance.show_on_start();
-        #[cfg(not(target_os = "linux"))]
-        let show_on_start = false;
-        crate::gui::window::install(window_handle, &platform, show_on_start, cx);
-        #[cfg(target_os = "linux")]
-        instance.install(cx);
+            cx.update(|cx| {
+                finish_startup(
+                    cx,
+                    window_handle,
+                    last_copy,
+                    settings.hotkey.activation_key,
+                    &platform,
+                    repository_ready,
+                    #[cfg(target_os = "linux")]
+                    instance,
+                );
+            });
+        })
+        .detach();
     });
+}
+
+fn finish_startup(
+    cx: &mut App,
+    window_handle: gpui_kit::WindowHandle<gpui_kit::component::Root>,
+    last_copy: Arc<Mutex<CopyTracker>>,
+    activation_key: String,
+    platform: &std::rc::Rc<dyn gpui_kit::Platform>,
+    repository_ready: bool,
+    #[cfg(target_os = "linux")] instance: crate::linux::Instance,
+) {
+    if let Some(repo) = GlobalRepository::global(cx).cloned() {
+        let clipboard_rx = start_clipboard_monitor(cx, repo.images_dir().to_path_buf(), last_copy);
+        start_clipboard_event_handler(repo, clipboard_rx, cx);
+    }
+    let hotkey_tx = setup_hotkey_listener(activation_key, cx);
+    // Tray initialization needs the active locale; the resulting
+    // handle is stashed in the global so menu refreshes after a
+    // language change can reach it.
+    let tray = crate::gui::start_tray_handler(cx);
+    crate::gui::tray::TrayState::install(cx, tray);
+
+    let board_view = window_handle
+        .update(cx, |root, _, _cx| {
+            root.view().clone().downcast::<RopyBoard>().ok()
+        })
+        .ok()
+        .flatten();
+
+    if let Some(board) = &board_view {
+        board.update(cx, |board, _| {
+            board.set_hotkey_tx(hotkey_tx);
+        });
+
+        board.update(cx, |board, cx| board.refresh_records_from_repository(cx));
+        board.update(cx, RopyBoard::start_update_checks);
+        cx.spawn(async move |cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+            if repository_ready && let Err(error) = crate::updater::transaction::confirm_startup() {
+                tracing::error!(%error, "failed to confirm updated application startup");
+            }
+        })
+        .detach();
+    } else {
+        tracing::error!("failed to downcast root view to RopyBoard");
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let _ = window_handle
+            .update(cx, |_, window, _| crate::gui::window::initialize(window))
+            .map(|result| {
+                if let Err(error) = result {
+                    tracing::error!(%error, "failed to initialize X11 popup control");
+                }
+            });
+    }
+    #[cfg(target_os = "linux")]
+    let show_on_start = instance.show_on_start();
+    #[cfg(not(target_os = "linux"))]
+    let show_on_start = false;
+    crate::gui::window::install(window_handle, platform, show_on_start, cx);
+    #[cfg(target_os = "linux")]
+    instance.install(cx);
 }
 
 #[cfg(test)]

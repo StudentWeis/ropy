@@ -380,8 +380,8 @@ fn open_board_with_settings(
         cx.set_global(GlobalRepository::new(None));
         super::bind_application_keys(cx);
     });
-    let (window, board) = cx.update(|cx| {
-        gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
+    let (window, board) = crate::gui::app::wait_for_test_window(cx, |cx| {
+        gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, move |window, cx| {
             cx.new(|cx| {
                 let mut board = RopyBoard::new(
                     Arc::new(RwLock::new(records)),
@@ -395,8 +395,8 @@ fn open_board_with_settings(
                 board
             })
         })
-        .expect("open board")
-    });
+    })
+    .expect("open board");
     (window, board, rx)
 }
 
@@ -1150,16 +1150,19 @@ fn test_board_space_preview_release_after_search_focus_hides_preview(cx: &mut Te
             board.settings_editor.panel_state.space_preview_enabled = true;
         });
         window.render_frame(cx);
-        let keystroke = Keystroke::parse("space").unwrap();
         window.dispatch_event(
             KeyDownEvent {
-                keystroke: keystroke.clone(),
+                keystroke: Keystroke::parse("space").unwrap(),
                 is_held: false,
                 prefer_character_input: false,
             }
             .to_platform_input(),
             cx,
         );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert!(board.read(cx).preview_window.is_some());
         window.press("/", cx);
@@ -1170,7 +1173,13 @@ fn test_board_space_preview_release_after_search_focus_hides_preview(cx: &mut Te
                 .focus_handle(cx)
                 .is_focused(window)
         );
-        window.dispatch_event(KeyUpEvent { keystroke }.to_platform_input(), cx);
+        window.dispatch_event(
+            KeyUpEvent {
+                keystroke: Keystroke::parse("space").unwrap(),
+            }
+            .to_platform_input(),
+            cx,
+        );
         assert!(board.read(cx).preview_window.is_none());
     })
     .unwrap();
@@ -1198,6 +1207,10 @@ fn test_board_preview_release_follows_configured_binding(cx: &mut TestAppContext
             .to_platform_input(),
             cx,
         );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
         assert!(board.read(cx).preview_window.is_some());
         window.focus(&board.read(cx).search_input.focus_handle(cx), cx);
         window.render_frame(cx);
@@ -1233,10 +1246,10 @@ fn test_board_space_preview_deactivation_hides_preview_in_pinned_window(cx: &mut
             .to_platform_input(),
             cx,
         );
-        assert!(board.read(cx).preview_window.is_some());
     })
     .unwrap();
     cx.run_until_parked();
+    cx.read(|cx| assert!(board.read(cx).preview_window.is_some()));
     gpui_kit::VisualTestContext::from_window(handle, cx).deactivate_window();
     cx.run_until_parked();
     cx.executor().advance_clock(Duration::from_millis(100));
@@ -2421,7 +2434,10 @@ async fn test_copy_completion_from_closed_window_preserves_new_request(cx: &mut 
 
     cx.update_window(old_handle, |_, window, _| window.remove_window())
         .unwrap();
-    let new_handle = cx.update(|cx| crate::gui::app::reopen_window(cx, board.clone()).unwrap());
+    let new_handle = cx
+        .update(|cx| crate::gui::app::reopen_window(cx, board.clone()))
+        .await
+        .unwrap();
     cx.update_window(new_handle.into(), |_, window, cx| {
         board.update(cx, |board, cx| board.confirm_record(window, cx, 0));
     })
@@ -2496,14 +2512,15 @@ fn test_native_activation_initializes_hidden_board(cx: &mut TestAppContext) {
         cx.set_global(GlobalRepository::new(None));
     });
     let (copy_tx, _copy_rx) = async_channel::unbounded();
-    let handle = cx.update(|cx| {
+    let handle = crate::gui::app::wait_for_test_window(cx, |cx| {
         crate::gui::create_window(
             cx,
             Arc::new(RwLock::new(vec![record(1)])),
             Arc::new(Mutex::new(CopyTracker::default())),
             copy_tx,
         )
-    });
+    })
+    .unwrap();
     cx.update_window(handle.into(), |root, window, cx| {
         let board = root.downcast::<gpui_kit::component::Root>().unwrap();
         let board = board

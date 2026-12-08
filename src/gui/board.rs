@@ -162,6 +162,7 @@ pub(crate) struct RopyBoard {
     // Remains held after Escape so auto-repeat cannot reopen the preview.
     preview_key: preview_window::PreviewKeyState,
     hold_preview_load: Option<gpui_kit::Task<()>>,
+    preview_open_request: Option<std::rc::Rc<()>>,
     pub(crate) selected_index: usize,
     pub(super) copy_in_progress: bool,
     pub(super) copy_generation: u64,
@@ -529,6 +530,7 @@ impl RopyBoard {
             hover_preview: preview_window::HoverPreviewState::default(),
             preview_key: preview_window::PreviewKeyState::Released,
             hold_preview_load: None,
+            preview_open_request: None,
             selected_index: 0,
             last_copy,
             list_state,

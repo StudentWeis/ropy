@@ -466,7 +466,7 @@ mod tests {
         use std::sync::{Arc, Mutex, RwLock};
 
         let (copy_tx, _copy_rx) = async_channel::unbounded();
-        cx.update(|cx| {
+        crate::gui::app::wait_for_test_window(cx, |cx| {
             gpui_kit::init(cx);
             cx.set_reduce_motion(true);
             cx.set_global(GlobalSettings::at_path(
@@ -475,7 +475,7 @@ mod tests {
             ));
             cx.set_global(GlobalRepository::new(None));
             crate::gui::board::bind_application_keys(cx);
-            gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
+            gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, move |window, cx| {
                 cx.new(|cx| {
                     let mut board = RopyBoard::new(
                         Arc::new(RwLock::new(Vec::new())),
@@ -490,8 +490,8 @@ mod tests {
                     board
                 })
             })
-            .expect("open board")
         })
+        .expect("open board")
     }
 
     #[gpui_kit::test]
@@ -581,11 +581,11 @@ mod tests {
                 cx.update_window(handle, |_, window, _| window.remove_window())
                     .expect("close window");
                 cx.run_until_parked();
-                handle = cx.update(|cx| {
+                handle = crate::gui::app::wait_for_test_window(cx, |cx| {
                     crate::gui::app::reopen_window(cx, board.clone())
-                        .expect("reopen board")
-                        .into()
-                });
+                })
+                .expect("reopen board")
+                .into();
             }
             cx.update_window(handle, |_, window, cx| {
                 board.update(cx, |board, cx| {
@@ -691,8 +691,10 @@ mod tests {
             .expect("complete registration");
         cx.run_until_parked();
         cx.update(|cx| assert!(!board.read(cx).settings_editor.hotkey.saving));
-        let handle = cx
-            .update(|cx| crate::gui::app::reopen_window(cx, board.clone()).expect("reopen board"));
+        let handle = crate::gui::app::wait_for_test_window(cx, |cx| {
+            crate::gui::app::reopen_window(cx, board.clone())
+        })
+        .expect("reopen board");
         cx.update_window(handle.into(), |_, window, cx| {
             board.update(cx, |board, cx| {
                 assert_eq!(board.resolve_activation_key_input(cx), "ctrl+shift+v");
