@@ -258,11 +258,13 @@ fn signal_when_rendered(
     });
 }
 
+type PromoWindow = (gpui_kit::AnyWindowHandle, Entity<PromoView>);
+
 fn open_promo_window(
     records: Vec<ClipboardRecord>,
     fixture: &Path,
     cx: &mut App,
-) -> Result<(gpui_kit::AnyWindowHandle, Entity<PromoView>), PromoError> {
+) -> Result<gpui_kit::Task<gpui_kit::Result<PromoWindow>>, PromoError> {
     // The board needs a healthy repository even though its deterministic records
     // are supplied directly. All storage stays inside the capture's temporary
     // directory; never open the user's default repository here.
@@ -278,7 +280,7 @@ fn open_promo_window(
         )]);
     }
     let bounds = Bounds::centered(None, crate::gui::default_window_size(), cx);
-    let result = gpui_kit::open_window(
+    Ok(gpui_kit::open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             kind: WindowKind::PopUp,
@@ -289,7 +291,7 @@ fn open_promo_window(
             ..WindowOptions::default()
         },
         cx,
-        |window, cx| {
+        move |window, cx| {
             window.set_window_title(crate::gui::app::MAIN_WINDOW_TITLE);
             let theme = GlobalSettings::read(cx, |s| s.theme.clone());
             set_app_theme(window, cx, &theme, 100);
@@ -309,9 +311,7 @@ fn open_promo_window(
             });
             cx.new(|_| PromoView { board })
         },
-    )
-    .map_err(|error| PromoError::Window(error.to_string()))?;
-    Ok(result)
+    ))
 }
 
 fn capture(
@@ -350,25 +350,35 @@ fn capture(
         gpui_kit::init(cx);
         rust_i18n::set_locale(settings.language.code());
         cx.set_global(GlobalSettings::new(settings));
-        match open_promo_window(records, &fixture_path, cx) {
-            Ok((handle, _)) => {
-                let _ = handle.update(cx, |_, window, cx| {
-                    window.activate_window();
-                    cx.activate(true);
-                    window.refresh();
-                    signal_when_rendered(
-                        window,
-                        Resource::Path(logo.into()),
-                        ready,
-                        failure_for_app,
-                    );
-                });
-            }
-            Err(error) => {
-                *failure_for_app.borrow_mut() = Some(error);
-                cx.quit();
-            }
-        }
+        let opening = open_promo_window(records, &fixture_path, cx);
+        cx.spawn(async move |cx| {
+            let result = match opening {
+                Ok(task) => task
+                    .await
+                    .map_err(|error| PromoError::Window(error.to_string())),
+                Err(error) => Err(error),
+            };
+            cx.update(|cx| match result {
+                Ok((handle, _)) => {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        window.activate_window();
+                        cx.activate(true);
+                        window.refresh();
+                        signal_when_rendered(
+                            window,
+                            Resource::Path(logo.into()),
+                            ready,
+                            failure_for_app,
+                        );
+                    });
+                }
+                Err(error) => {
+                    *failure_for_app.borrow_mut() = Some(error);
+                    cx.quit();
+                }
+            });
+        })
+        .detach();
     });
     failure.take().map_or(Ok(()), Err)
 }

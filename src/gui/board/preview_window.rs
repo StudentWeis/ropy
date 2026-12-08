@@ -6,9 +6,9 @@ mod image_viewport;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, AppContext, AsKeystroke, Bounds, Context, FocusHandle,
-    KeyDownEvent, KeyUpEvent, ListAlignment, ListState, MouseButton, Pixels, Point, Render,
-    SharedString, Size, StyledImage, Subscription, Task, WeakEntity, Window, WindowBounds,
+    AnyElement, AnyWindowHandle, App, AppContext, AsKeystroke, Bounds, Context, Entity,
+    FocusHandle, KeyDownEvent, KeyUpEvent, ListAlignment, ListState, MouseButton, Pixels, Point,
+    Render, SharedString, Size, StyledImage, Subscription, Task, WeakEntity, Window, WindowBounds,
     WindowKind, WindowOptions,
     base::TestSupportExt,
     component::{
@@ -355,6 +355,52 @@ const PREVIEW_HOVER_OPEN_DELAY: Duration = Duration::from_millis(350);
 const PREVIEW_HOVER_GRID_SWITCH_DELAY: Duration = Duration::from_millis(250);
 const PREVIEW_HOVER_CLOSE_DELAY: Duration = Duration::from_millis(200);
 
+impl PreviewSession {
+    fn new(
+        handle: AnyWindowHandle,
+        entity: &Entity<PreviewWindow>,
+        parent: AnyWindowHandle,
+        mode: PreviewMode,
+        placement: PreviewPlacement,
+        record_id: u64,
+        cx: &Context<'_, RopyBoard>,
+    ) -> Self {
+        let owner = cx.weak_entity();
+        let closed = cx.on_window_closed(move |cx, id| {
+            if id == parent.window_id() || id == handle.window_id() {
+                let owner = owner.clone();
+                // Window removal can synchronously notify while the board
+                // is still leased by close_preview.
+                cx.defer(move |cx| {
+                    let _ = owner.update(cx, |board, cx| {
+                        if board
+                            .preview_window
+                            .as_ref()
+                            .is_some_and(|session| session.handle == handle)
+                        {
+                            board.close_preview(cx);
+                        }
+                    });
+                });
+            }
+        });
+        let owner_released = cx.on_release(move |_, cx| {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        });
+        Self {
+            handle,
+            parent,
+            view: entity.downgrade(),
+            mode,
+            placement,
+            displayed_record_id: record_id,
+            _closed: closed,
+            _owner_released: owner_released,
+            focus_check: None,
+        }
+    }
+}
+
 impl RopyBoard {
     pub(super) fn is_hold_preview_active(&self) -> bool {
         self.preview_window
@@ -541,7 +587,7 @@ impl RopyBoard {
     fn update_hover_preview_record(
         &mut self,
         record_id: u64,
-        window: &mut Window,
+        window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(session) = self.preview_window.as_ref() else {
@@ -587,7 +633,7 @@ impl RopyBoard {
         &mut self,
         record: ClipboardRecord,
         mode: PreviewMode,
-        window: &mut Window,
+        window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
         if record.content_type != ContentType::Image {
@@ -628,14 +674,13 @@ impl RopyBoard {
         record: ClipboardRecord,
         mode: PreviewMode,
         dimensions: Option<(u32, u32)>,
-        window: &mut Window,
+        window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(display) = window.display(cx) else {
             return;
         };
         let parent = window.window_handle();
-        let owner = cx.weak_entity();
         let record_id = record.id;
         let desired_size = preview_target_size(&record, window.scale_factor(), dimensions);
         let (record_index, fallback_y) = match mode {
@@ -663,7 +708,13 @@ impl RopyBoard {
             }
             self.remove_preview(false, cx);
         }
-        let result = gpui_kit::open_window(
+        if mode == PreviewMode::Hold {
+            self.preview_key = PreviewKeyState::Held;
+        }
+        let request = std::rc::Rc::new(());
+        self.preview_open_request = Some(request.clone());
+        let preview_owner = cx.weak_entity();
+        let opening = gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(placement.bounds)),
                 display_id: Some(display.id()),
@@ -675,67 +726,87 @@ impl RopyBoard {
                 ..Default::default()
             },
             cx,
-            |window, cx| cx.new(|cx| PreviewWindow::new(owner, parent, mode, content, window, cx)),
+            move |window, cx| {
+                cx.new(|cx| PreviewWindow::new(preview_owner, parent, mode, content, window, cx))
+            },
         );
-        match result {
-            Ok((handle, entity)) => {
-                let owner = cx.weak_entity();
-                let closed = cx.on_window_closed(move |cx, id| {
-                    if id == parent.window_id() || id == handle.window_id() {
-                        let owner = owner.clone();
-                        // Window removal can synchronously notify while the board
-                        // is still leased by close_preview.
-                        cx.defer(move |cx| {
-                            let _ = owner.update(cx, |board, cx| {
-                                if board
-                                    .preview_window
-                                    .as_ref()
-                                    .is_some_and(|session| session.handle == handle)
-                                {
-                                    board.close_preview(cx);
+        // Do not drop the task on cancellation: the native surface may already
+        // exist even when the open result has not reached the board yet.
+        cx.spawn(async move |owner, cx| {
+            let mut result = Some(opening.await);
+            cx.update(|cx| {
+                let _ = parent.update(cx, |_, window, cx| {
+                    let _ = owner.update(cx, |board, cx| {
+                        if board.accept_preview_open(&request, mode, record_id, window, cx)
+                            && let Some(result) = result.take()
+                        {
+                            match result {
+                                Ok((handle, entity)) => {
+                                    if mode == PreviewMode::Hover {
+                                        window.activate_window();
+                                    }
+                                    board.preview_window = Some(PreviewSession::new(
+                                        handle, &entity, parent, mode, placement, record_id, cx,
+                                    ));
+                                    cx.notify();
                                 }
-                            });
-                        });
-                    }
+                                Err(error) => {
+                                    tracing::error!(%error, "failed to open preview");
+                                    if mode == PreviewMode::Hold {
+                                        window.push_notification(
+                                            t!("preview_open_failed").to_string(),
+                                            cx,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    });
                 });
-                let owner_released = cx.on_release(move |_, cx| {
+                if let Some(Ok((handle, _))) = result {
                     let _ = handle.update(cx, |_, window, _| window.remove_window());
-                });
-                if mode == PreviewMode::Hold {
-                    self.preview_key = PreviewKeyState::Held;
-                } else {
-                    window.activate_window();
                 }
-                self.preview_window = Some(PreviewSession {
-                    handle,
-                    parent,
-                    view: entity.downgrade(),
-                    mode,
-                    placement,
-                    displayed_record_id: record_id,
-                    _closed: closed,
-                    _owner_released: owner_released,
-                    focus_check: None,
-                });
-                cx.notify();
-            }
-            Err(error) => {
-                tracing::error!(%error, "failed to open preview");
-                if mode == PreviewMode::Hold {
-                    window.push_notification(t!("preview_open_failed").to_string(), cx);
-                }
-            }
+            });
+        })
+        .detach();
+    }
+
+    fn accept_preview_open(
+        &mut self,
+        request: &std::rc::Rc<()>,
+        mode: PreviewMode,
+        record_id: u64,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if !self
+            .preview_open_request
+            .as_ref()
+            .is_some_and(|pending| std::rc::Rc::ptr_eq(pending, request))
+        {
+            return false;
         }
+        self.preview_open_request = None;
+        let current = match mode {
+            PreviewMode::Hold => self.preview_key == PreviewKeyState::Held,
+            PreviewMode::Hover => self.hover_preview.hovered_record_id == Some(record_id),
+        };
+        current
+            && self.active_panel == ActivePanel::ClipboardList
+            && !self.ui_state.any_overlay_visible()
+            && !window.has_active_dialog(cx)
     }
 
     pub(super) fn close_preview(&mut self, cx: &mut Context<'_, Self>) -> bool {
-        let preparing = self.hold_preview_load.take().is_some();
+        let loading = self.hold_preview_load.take().is_some();
+        let opening = self.preview_open_request.take().is_some();
         self.hover_preview.reset();
-        self.remove_preview(true, cx) || preparing
+        self.remove_preview(true, cx) || loading || opening
     }
 
     pub(super) fn dismiss_preview(&mut self, cx: &mut Context<'_, Self>) {
         self.hold_preview_load = None;
+        self.preview_open_request = None;
         self.hover_preview.reset();
         self.remove_preview(false, cx);
     }

@@ -14,7 +14,7 @@ publish = false
 [dependencies]
 ropy-core = { path = "crates/ropy-core" }
 clipboard-rs = "0.3.5"
-gpui-kit = { version = "0.12.0", default-features = false, features = ["gpui-pre", "component", "x11", "assets"] }
+gpui-kit = { version = "0.13.0", default-features = false, features = ["gpui-pre", "component", "x11", "assets"] }
 global-hotkey = "0.10.0"
 serde.workspace = true
 serde_json.workspace = true
@@ -91,7 +91,7 @@ image = { version = "0.25.10", default-features = false, features = [
 
 [dev-dependencies]
 ropy-core = { path = "crates/ropy-core", features = ["test"] }
-gpui-kit = { version = "0.12.0", default-features = false, features = ["gpui-pre", "component", "x11", "test-support"] }
+gpui-kit = { version = "0.13.0", default-features = false, features = ["gpui-pre", "component", "x11", "test-support"] }
 rstest.workspace = true
 
 [lints]

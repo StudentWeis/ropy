@@ -7,8 +7,8 @@ use std::{
 };
 
 use gpui_kit::{
-    App, AppContext, AssetSource, Bounds, Entity, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions,
+    App, AppContext, AssetSource, Bounds, Entity, Task, Window, WindowBackgroundAppearance,
+    WindowBounds, WindowHandle, WindowKind, WindowOptions,
     component::{Colorize, Root, ThemeMode as ComponentThemeMode, theme::Theme},
     rgb,
 };
@@ -64,21 +64,17 @@ pub(crate) fn create_window(
     shared_records: SharedRecords,
     last_copy: Arc<Mutex<CopyTracker>>,
     copy_tx: async_channel::Sender<crate::clipboard::CopyRequest>,
-) -> WindowHandle<Root> {
-    open_window(cx, |window, cx| {
+) -> Task<gpui_kit::Result<WindowHandle<Root>>> {
+    open_window(cx, move |window, cx| {
         cx.new(|cx| RopyBoard::new(shared_records, last_copy, copy_tx, window, cx))
-    })
-    .unwrap_or_else(|e| {
-        tracing::error!(error = %e, "fatal: failed to create window");
-        std::process::exit(1);
     })
 }
 
 pub(crate) fn reopen_window(
     cx: &mut App,
     board: Entity<RopyBoard>,
-) -> gpui_kit::Result<WindowHandle<Root>> {
-    open_window(cx, |window, cx| {
+) -> Task<gpui_kit::Result<WindowHandle<Root>>> {
+    open_window(cx, move |window, cx| {
         board.update(cx, |board, cx| board.attach_window(window, cx));
         board
     })
@@ -86,8 +82,8 @@ pub(crate) fn reopen_window(
 
 fn open_window(
     cx: &mut App,
-    build_board: impl FnOnce(&mut Window, &mut App) -> Entity<RopyBoard>,
-) -> gpui_kit::Result<WindowHandle<Root>> {
+    build_board: impl FnOnce(&mut Window, &mut App) -> Entity<RopyBoard> + 'static,
+) -> Task<gpui_kit::Result<WindowHandle<Root>>> {
     let bounds = Bounds::centered(None, default_window_size(), cx);
     #[cfg(target_os = "linux")]
     if let Some(rules) = cx.try_global::<crate::linux::hyprland::PopupRules>()
@@ -106,7 +102,7 @@ fn open_window(
             window_background: background_appearance_for_opacity(window_opacity_percent),
             ..Default::default()
         },
-        |window, cx| {
+        move |window, cx| {
             window.set_window_title(MAIN_WINDOW_TITLE);
             apply_current_theme(window, cx, window_opacity_percent);
             apply_window_opacity(window, window_opacity_percent);
@@ -115,6 +111,24 @@ fn open_window(
             cx.new(|cx| Root::new(view, window, cx))
         },
     )
+}
+
+#[cfg(test)]
+pub(crate) fn wait_for_test_window<T: 'static>(
+    cx: &gpui_kit::TestAppContext,
+    open: impl FnOnce(&mut App) -> Task<gpui_kit::Result<T>>,
+) -> gpui_kit::Result<T> {
+    use std::{
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    let mut task = pin!(cx.update(open));
+    cx.run_until_parked();
+    match task.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(result) => result,
+        Poll::Pending => gpui_kit::private::anyhow::bail!("test window did not open"),
+    }
 }
 
 const fn background_appearance_for_opacity(opacity_percent: u8) -> WindowBackgroundAppearance {
@@ -258,8 +272,8 @@ mod tests {
             cx.set_global(GlobalSettings::new(settings));
             cx.set_global(GlobalRepository::new(None));
         });
-        let (handle, _) = cx.update(|cx| {
-            gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
+        let (handle, _) = super::wait_for_test_window(cx, |cx| {
+            gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, move |window, cx| {
                 set_app_theme(window, cx, &crate::gui::theme::ThemeId::default(), 50);
                 let (tx, _) = async_channel::bounded(1);
                 cx.new(|cx| {
@@ -287,8 +301,8 @@ mod tests {
                     board
                 })
             })
-            .unwrap()
-        });
+        })
+        .unwrap();
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             window.hover("search-case-sensitive-btn", cx);

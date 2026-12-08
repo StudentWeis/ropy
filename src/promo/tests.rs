@@ -56,7 +56,10 @@ fn test_promo_input_shield_prevents_settings_and_copy(cx: &mut TestAppContext) {
     });
     let records = demo_records(Path::new("missing-logo.png"), &Language::default()).unwrap();
     let fixture = tempfile::tempdir().unwrap();
-    let (handle, view) = cx.update(|cx| open_promo_window(records, fixture.path(), cx).unwrap());
+    let (handle, view) = crate::gui::app::wait_for_test_window(cx, |cx| {
+        open_promo_window(records, fixture.path(), cx).unwrap()
+    })
+    .unwrap();
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert!(
@@ -97,13 +100,17 @@ fn test_preview_probe_allows_inspection_but_shields_main_controls(cx: &mut TestA
     });
     let records = demo_records(Path::new("missing-logo.png"), &Language::default()).unwrap();
     let fixture = tempfile::tempdir().unwrap();
-    let (main, view) = cx.update(|cx| open_promo_window(records, fixture.path(), cx).unwrap());
+    let (main, view) = crate::gui::app::wait_for_test_window(cx, |cx| {
+        open_promo_window(records, fixture.path(), cx).unwrap()
+    })
+    .unwrap();
     cx.update_window(main, |_, window, cx| {
         window.render_frame(cx);
         window.click("settings-button", cx);
         window.key_down("space", false, cx);
     })
     .unwrap();
+    cx.run_until_parked();
     cx.update(|cx| assert_eq!(cx.windows().len(), 2));
     cx.update_window(main, |_, window, cx| {
         window.key_up("space", cx);
@@ -162,8 +169,10 @@ fn test_record_action_labels_follow_state_and_locale(cx: &mut TestAppContext) {
         });
         let records = demo_records(Path::new("missing-logo.png"), &Language::new(locale)).unwrap();
         let fixture = tempfile::tempdir().unwrap();
-        let (handle, view) =
-            cx.update(|cx| open_promo_window(records, fixture.path(), cx).unwrap());
+        let (handle, view) = crate::gui::app::wait_for_test_window(cx, |cx| {
+            open_promo_window(records, fixture.path(), cx).unwrap()
+        })
+        .unwrap();
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert_eq!(window.find(("favorite-btn", 1u64)).label(), Some(labels[0]));

@@ -212,12 +212,12 @@ mod tests {
         cx: &mut gpui_kit::TestAppContext,
     ) {
         cx.update(gpui_kit::init);
-        let (handle, editor) = cx.update(|cx| {
-            gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
+        let (handle, editor) = crate::gui::app::wait_for_test_window(cx, |cx| {
+            gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, move |window, cx| {
                 cx.new(|cx| ColorEditor::new(ColorRole::Background, 0x0012_3456, None, window, cx))
             })
-            .unwrap()
-        });
+        })
+        .unwrap();
         cx.update_window(handle, |_, window, cx| {
             let red = editor.read(cx).sliders[0].clone();
             // Use the same public setter as the locked Slider accessibility action.

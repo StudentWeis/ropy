@@ -1,12 +1,16 @@
-# Ropy integration with GPUI Kit 0.12.0
+# Ropy integration with GPUI Kit 0.13.0
 
 ## Source and refresh policy
 
-Checked against [GPUI Kit v0.12.0](https://github.com/longbridge/gpui-kit/releases/tag/v0.12.0), commit `7fa360ad951364126c9d76b4842e2765b054c19f`. Normal and development dependencies use 0.12.0; the selected engine is `gpui-pre` 0.3.15. Optional GPUI Fast entries in Cargo.lock (now 0.1.20) do not mean Ropy switched rendering engines.
+Checked against [GPUI Kit v0.13.0](https://github.com/longbridge/gpui-kit/releases/tag/v0.13.0), commit `24bbe05a8345e463355792e6d070f2269aec2e7a`. Normal and development dependencies use 0.13.0; the selected engine is `gpui-pre` 0.3.16. Optional GPUI Fast entries in Cargo.lock (now 0.1.22) do not mean Ropy switched rendering engines.
 
 Use the official `gpui-kit` and `gpui-kit-design-guides` skills alongside the `ropy-gpui` adapter for visible UI work. First read the relevant guide sections, then the component family convention, then verify the exact signature in the installed source. Keep Ropy-specific guidance in `ropy-gpui`; replace the two official skill directories only with an unmodified upstream snapshot. Upstream `script/check-ai` commands do not run in this repository.
 
 This reference adapts [GPUI Kit documentation](https://gpui-kit.com) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adding Ropy-specific scope, verification and recommendations. Code examples retain their upstream Apache-2.0 terms.
+
+## 0.13.0 migration
+
+Window creation returns a foreground task. Await startup and retain or await popup requests; never block the GUI thread or drop a pending open as if it were a synchronous result. Keep the retained board and one in-flight main popup. An outdated preview completion must not remain visible. The selected gpui-pre Linux backend still lacks the early Wayland keymap fix; this upgrade does not close Ropy #397.
 
 ## 0.12.0 migration
 

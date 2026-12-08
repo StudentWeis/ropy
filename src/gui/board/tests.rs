@@ -258,8 +258,8 @@ fn test_toggle_content_filter_reclick_clears_and_other_filter_switches(
         ));
     });
     let (copy_tx, _copy_rx) = async_channel::unbounded();
-    let (_, board) = cx.update(|cx| {
-        gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
+    let (_, board) = crate::gui::app::wait_for_test_window(cx, |cx| {
+        gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, move |window, cx| {
             cx.new(|cx| {
                 RopyBoard::new(
                     Arc::new(RwLock::new(Vec::new())),
@@ -270,8 +270,8 @@ fn test_toggle_content_filter_reclick_clears_and_other_filter_switches(
                 )
             })
         })
-        .expect("open board")
-    });
+    })
+    .expect("open board");
 
     board.update(cx, |board, _| {
         assert_eq!(board.filter_state.content_filter, ContentFilter::All);

@@ -41,9 +41,12 @@ enum PopupLifetime {
     Transient,
 }
 
+type WindowAction = Box<dyn FnOnce(WindowHandle<Root>, &mut App)>;
+
 struct Popup {
     handle: Option<WindowHandle<Root>>,
     board: Entity<super::board::RopyBoard>,
+    opening: Option<Vec<WindowAction>>,
     lifetime: PopupLifetime,
     #[cfg(target_os = "linux")]
     activation: Option<crate::linux::activation::Activation>,
@@ -70,6 +73,7 @@ impl Popup {
         cx.set_global(Self {
             handle: Some(handle),
             board,
+            opening: None,
             lifetime,
             #[cfg(target_os = "linux")]
             activation: None,
@@ -131,24 +135,48 @@ pub(crate) fn board(cx: &App) -> Option<Entity<super::board::RopyBoard>> {
     cx.try_global::<Popup>().map(|popup| popup.board.clone())
 }
 
-pub(crate) fn ensure_window(cx: &mut App) -> Option<WindowHandle<Root>> {
-    let popup = cx.try_global::<Popup>()?;
-    if let Some(handle) = popup.handle
-        && handle.read(cx).is_ok()
-    {
-        return Some(handle);
+fn window_handle(cx: &App) -> Option<WindowHandle<Root>> {
+    let handle = cx.try_global::<Popup>()?.handle?;
+    handle.read(cx).is_ok().then_some(handle)
+}
+
+/// Reuse the existing popup or queue an action behind the one pending open.
+pub(crate) fn with_window(
+    cx: &mut App,
+    action: impl FnOnce(WindowHandle<Root>, &mut App) + 'static,
+) {
+    if let Some(handle) = window_handle(cx) {
+        action(handle, cx);
+        return;
     }
+    if !cx.has_global::<Popup>() {
+        return;
+    }
+    let popup = cx.global_mut::<Popup>();
+    if let Some(actions) = &mut popup.opening {
+        actions.push(Box::new(action));
+        return;
+    }
+    popup.opening = Some(vec![Box::new(action)]);
     let board = popup.board.clone();
-    match super::app::reopen_window(cx, board) {
-        Ok(handle) => {
-            cx.global_mut::<Popup>().handle = Some(handle);
-            Some(handle)
-        }
-        Err(error) => {
-            tracing::error!(%error, "failed to reopen popup");
-            None
-        }
-    }
+    let opening = super::app::reopen_window(cx, board);
+    cx.spawn(async move |cx| {
+        let result = opening.await;
+        cx.update(|cx| {
+            let popup = cx.global_mut::<Popup>();
+            let actions = popup.opening.take().unwrap_or_default();
+            match result {
+                Ok(handle) => {
+                    popup.handle = Some(handle);
+                    for action in actions {
+                        action(handle, cx);
+                    }
+                }
+                Err(error) => tracing::error!(%error, "failed to reopen popup"),
+            }
+        });
+    })
+    .detach();
 }
 
 #[cfg(any(test, not(target_os = "linux")))]
@@ -157,9 +185,10 @@ pub(crate) fn show(cx: &mut App) {
 }
 
 pub(crate) fn show_with_token(token: Option<&str>, cx: &mut App) {
-    #[cfg(not(target_os = "linux"))]
-    let _ = token;
-    if let Some(handle) = ensure_window(cx) {
+    let token = token.map(str::to_owned);
+    with_window(cx, move |handle, cx| {
+        #[cfg(not(target_os = "linux"))]
+        let _ = token;
         let _ = cx.update_window(handle.into(), |_, window, cx| {
             if let Some(board) = board(cx) {
                 board.update(cx, |board, cx| {
@@ -167,7 +196,7 @@ pub(crate) fn show_with_token(token: Option<&str>, cx: &mut App) {
                 });
             }
             #[cfg(target_os = "linux")]
-            if let Some(token) = token
+            if let Some(token) = token.as_deref()
                 && crate::linux::is_wayland()
                 && let Some(activation) = cx.global::<Popup>().activation.as_ref()
                 && let Err(error) = activation.activate(window, token)
@@ -175,7 +204,7 @@ pub(crate) fn show_with_token(token: Option<&str>, cx: &mut App) {
                 tracing::warn!(%error, "failed to apply Wayland activation token");
             }
         });
-    }
+    });
 }
 
 /// Install native control before accepting activation requests.
@@ -363,17 +392,20 @@ mod tests {
 
     fn install_hidden_test_popup(cx: &TestAppContext) {
         let (copy_tx, _copy_rx) = async_channel::unbounded();
-        cx.update(|cx| {
+        let handle = crate::gui::app::wait_for_test_window(cx, |cx| {
             gpui_kit::init(cx);
             cx.set_global(GlobalSettings::new(Settings::default()));
             cx.set_global(GlobalRepository::new(None));
             bind_application_keys(cx);
-            let handle = crate::gui::create_window(
+            crate::gui::create_window(
                 cx,
                 Arc::new(RwLock::new(Vec::new())),
                 Arc::new(Mutex::new(CopyTracker::default())),
                 copy_tx,
-            );
+            )
+        })
+        .unwrap();
+        cx.update(|cx| {
             Popup::install(handle, PopupLifetime::Transient, false, cx);
         });
     }
@@ -389,7 +421,7 @@ mod tests {
                 show(cx);
                 show(cx);
                 assert_eq!(cx.windows().len(), 1, "show must never toggle");
-                ensure_window(cx).unwrap()
+                window_handle(cx).unwrap()
             });
             cx.update_window(handle.into(), |_, window, cx| {
                 assert!(window.is_window_active());
@@ -419,11 +451,31 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn test_concurrent_popup_requests_share_one_reopened_window(cx: &TestAppContext) {
+        install_hidden_test_popup(cx);
+        cx.update(|cx| {
+            assert_eq!(cx.windows().len(), 0);
+            show(cx);
+            show(cx);
+            crate::gui::tray::send_open_settings(cx);
+        });
+        cx.run_until_parked();
+        cx.read(|cx| {
+            assert_eq!(cx.windows().len(), 1);
+            let retained = board(cx).unwrap();
+            assert_matches!(
+                retained.read(cx).active_panel,
+                crate::gui::board::ActivePanel::Settings
+            );
+        });
+    }
+
+    #[gpui_kit::test]
     fn test_popup_reactivation_preserves_dialog_focus_and_panel(cx: &mut TestAppContext) {
         install_hidden_test_popup(cx);
         activate_from_hotkey(&cx.to_async(), None);
         cx.run_until_parked();
-        let handle = cx.update(|cx| ensure_window(cx).unwrap());
+        let handle = cx.update(|cx| window_handle(cx).unwrap());
         cx.update_window(handle.into(), |_, window, cx| {
             board(cx).unwrap().update(cx, |board, cx| {
                 board.set_window_pinned(window, true);
@@ -463,8 +515,9 @@ mod tests {
     #[gpui_kit::test]
     fn test_hotkey_preserves_recording_then_dismisses_settings(cx: &TestAppContext) {
         install_hidden_test_popup(cx);
+        cx.update(crate::gui::tray::send_open_settings);
+        cx.run_until_parked();
         cx.update(|cx| {
-            crate::gui::tray::send_open_settings(cx);
             board(cx).unwrap().update(cx, |board, _| {
                 board.settings_editor.hotkey.recording = true;
             });
@@ -508,17 +561,20 @@ mod tests {
             })
             .collect();
         let (copy_tx, _copy_rx) = async_channel::unbounded();
-        cx.update(|cx| {
+        let handle = crate::gui::app::wait_for_test_window(cx, |cx| {
             gpui_kit::init(cx);
             cx.set_global(GlobalSettings::new(Settings::default()));
             cx.set_global(GlobalRepository::new(None));
             bind_application_keys(cx);
-            let handle = crate::gui::create_window(
+            crate::gui::create_window(
                 cx,
                 Arc::new(RwLock::new(records)),
                 Arc::new(Mutex::new(CopyTracker::default())),
                 copy_tx,
-            );
+            )
+        })
+        .unwrap();
+        cx.update(|cx| {
             Popup::install(handle, PopupLifetime::Transient, false, cx);
             assert!(cx.windows().is_empty(), "startup must remain hidden");
             board(cx).unwrap().update(cx, |board, _| {
@@ -529,10 +585,9 @@ mod tests {
         let retained = cx.update(|cx| board(cx).unwrap());
         let mut previous_input = None;
         for query in ["first", "second"] {
-            let handle = cx.update(|cx| {
-                show(cx);
-                ensure_window(cx).expect("visible popup")
-            });
+            cx.update(show);
+            cx.run_until_parked();
+            let handle = cx.read(window_handle).expect("visible popup");
             cx.update_window(handle.into(), |_, window, cx| {
                 assert_eq!(cx.windows().len(), 1, "only one popup may exist");
                 assert_eq!(board(cx).unwrap().entity_id(), retained.entity_id());
@@ -566,8 +621,10 @@ mod tests {
             cx.run_until_parked();
             cx.update(|cx| assert_eq!(cx.windows().len(), 0));
         }
+        cx.update(show);
+        cx.run_until_parked();
         cx.update(|cx| {
-            let handle = ensure_window(cx).unwrap();
+            let handle = window_handle(cx).unwrap();
             let input = retained.read(cx).search_input.entity_id();
             Popup::install(handle, PopupLifetime::Transient, true, cx);
             show(cx);
