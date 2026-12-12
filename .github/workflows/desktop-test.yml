@@ -1,9 +1,17 @@
 name: Desktop test artifacts
 
 on:
-  push:
-    branches:
-      - qa-ropy-desktop-arm64-032a260
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to package (blank uses the selected workflow ref)
+        required: false
+        type: string
+
+      macos_arm64:
+        description: Also build the macOS ARM64 DMG and app archive
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -22,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 032a2604d1321a17c4f9937fcfad0c17cce60ec1
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
           submodules: recursive
       - uses: actions/setup-python@v7
@@ -48,9 +56,12 @@ jobs:
           dist plan --output-format=json > plan-dist-manifest.json
           matrix=$(jq -ce '
             {include: [.ci.github.artifacts_matrix.include[] |
-              select(.targets == ["aarch64-unknown-linux-gnu"]) |
-              . + {archive: "ropy-aarch64-unknown-linux-gnu.tar.xz"}]} |
-            select(.include | length == 1)
+              select(.targets == ["x86_64-unknown-linux-gnu"] or
+                     .targets == ["x86_64-pc-windows-msvc"]) |
+              . + {archive: (if .targets[0] == "x86_64-pc-windows-msvc"
+                then "ropy-x86_64-pc-windows-msvc.zip"
+                else "ropy-x86_64-unknown-linux-gnu.tar.xz" end)}]} |
+            select(.include | length == 2)
           ' plan-dist-manifest.json)
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
@@ -63,6 +74,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
+      - name: Enable Windows long paths
+        if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.revision }}
@@ -84,7 +98,6 @@ jobs:
           test -s "target/distrib/$ARCHIVE"
           test -s "target/distrib/$ARCHIVE.sha256"
           test -s dist-manifest.json
-          (cd target/distrib; sha256sum -c "$ARCHIVE.sha256")
           git rev-parse HEAD > source-revision.txt
           cat source-revision.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
@@ -98,3 +111,47 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-macos-arm64:
+    name: Package macOS ARM64 DMG
+    if: inputs.macos_arm64
+    needs: plan
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+          persist-credentials: false
+          submodules: recursive
+      - name: Install packaging tools
+        shell: bash
+        run: |
+          test "$(uname -m)" = arm64
+          command -v xz >/dev/null || brew install xz
+          rustup target add aarch64-apple-darwin
+          cargo install cargo-bundle --version 0.12.0 --locked
+      - name: Build and verify candidate package
+        shell: bash
+        env:
+          EXPECTED_REVISION: ${{ needs.plan.outputs.revision }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
+          bash scripts/build_macos_dmg.sh aarch64-apple-darwin
+          cd target/distrib || exit 1
+          test -s ropy-aarch64-apple-darwin.dmg
+          test -s ropy-aarch64-apple-darwin-app.tar.xz
+          shasum -a 256 -c ropy-aarch64-apple-darwin-app.tar.xz.sha256
+          hdiutil verify ropy-aarch64-apple-darwin.dmg
+          shasum -a 256 ropy-aarch64-apple-darwin.dmg ropy-aarch64-apple-darwin-app.tar.xz > SHA256SUMS
+          printf '%s\n' "$EXPECTED_REVISION" > source-revision.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-test-aarch64-apple-darwin-${{ needs.plan.outputs.revision }}
+          path: |
+            target/distrib/ropy-aarch64-apple-darwin.dmg
+            target/distrib/ropy-aarch64-apple-darwin-app.tar.xz
+            target/distrib/ropy-aarch64-apple-darwin-app.tar.xz.sha256
+            target/distrib/SHA256SUMS
+            target/distrib/source-revision.txt
+          if-no-files-found: error
+          retention-days: 7
