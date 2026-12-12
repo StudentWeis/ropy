@@ -1,157 +1,106 @@
 name: Desktop test artifacts
-
-on:
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: Branch, tag or commit to package (blank uses the selected workflow ref)
-        required: false
-        type: string
-
-      macos_arm64:
-        description: Also build the macOS ARM64 DMG and app archive
-        default: false
-        type: boolean
-
+"on":
+  push:
+    branches: [qa-ropy-native-x64-032a260]
 permissions:
+  actions: read
   contents: read
-
 jobs:
-  plan:
-    name: Resolve desktop test revision
-    runs-on: ubuntu-22.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
-    outputs:
-      revision: ${{ steps.plan.outputs.revision }}
-      matrix: ${{ steps.plan.outputs.matrix }}
+  linux-package-rollback:
+    name: Run native Linux x64 packaged updater transaction fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: 032a2604d1321a17c4f9937fcfad0c17cce60ec1
           persist-credentials: false
-          submodules: recursive
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.x'
-      - name: Read cargo-dist version from the selected source
-        id: version
+      - name: Verify the tested artifact and run its real helper
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import tomllib
-          with open("dist-workspace.toml", "rb") as source:
-              print("dist=" + tomllib.load(source)["dist"]["cargo-dist-version"])
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "$(git rev-parse HEAD)" = 032a2604d1321a17c4f9937fcfad0c17cce60ec1
+          repo="$PWD"
+          rustc --version
+          t=$(mktemp -d "$RUNNER_TEMP/ropy-candidate-update.XXXXXX")
+          cd "$t"
+          gh api repos/weihyo/ropy/actions/artifacts/16603887797/zip > candidate.zip
+          printf '%s\n' '60a89526a095de67ccaf5be8deea2fb742b7bf8ccf4c654ac86e5056697c1a6e  candidate.zip' | sha256sum -c
+          unzip -q candidate.zip
+          test "$(tr -d '\r\n' <source-revision.txt)" = 032a2604d1321a17c4f9937fcfad0c17cce60ec1
+          archive=target/distrib/ropy-x86_64-unknown-linux-gnu.tar.xz
+          printf '%s  %s\n' c9de503047b159c8ae0112755b1be53e99c4695c086d668d4582acd303a2e1df "$archive" | sha256sum -c
+          tar -xJf "$archive"
+          pkg="$t/ropy-x86_64-unknown-linux-gnu/ropy"
+          printf '%s  %s\n' 8170ed9a8bcfbcf9253523da22a5212607dfe7396d2142d412ff2f11cbcc5dbe "$pkg" | sha256sum -c
+          cd "$repo"
+          python3 - "$repo" "$pkg" <<'PY'
+          import hashlib, json, os, pathlib, shutil, subprocess, sys, tempfile, time, tomllib
+          repo, pkg = map(pathlib.Path, sys.argv[1:])
+          workspace = pathlib.Path(tempfile.mkdtemp(prefix="candidate-handoff-", dir=os.environ["RUNNER_TEMP"])).resolve()
+          fixture = repo / "tests/fixtures/update_process.rs"
+          version = tomllib.loads((repo / "Cargo.toml").read_text())["package"]["version"]
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          def compile_to(dest, opt):
+              subprocess.run(["rustc", "--edition=2024", "-C", f"opt-level={opt}", str(fixture), "-o", str(dest)], check=True)
+          def wait_for(predicate, label):
+              until = time.monotonic() + 25
+              while time.monotonic() < until:
+                  if predicate():
+                      return
+                  time.sleep(0.05)
+              raise AssertionError(label)
+          for scenario in ("healthy", "failed-startup", "stale-installation"):
+              dir = workspace / scenario
+              dir.mkdir()
+              driver, target, payload = (dir / n for n in ("driver", "ropy", "next"))
+              tx = dir / ".ropy-update"
+              tx.mkdir()
+              compile_to(driver, 0)
+              shutil.copy2(driver, target)
+              compile_to(payload, 1)
+              staged = tx / "staged"
+              shutil.copy2(payload, staged)
+              assert digest(target) != digest(staged)
+              origin = dict(installed_version=version, release_version="999.0.0", executable_sha256=digest(target))
+              (tx / "transaction.json").write_text(json.dumps(dict(target=str(target), bundle=False, origin=origin)))
+              if scenario == "failed-startup":
+                  (tx / "fail-startup").touch()
+              process_log = tx / "process.log"
+              with process_log.open("wb") as out:
+                  proc = subprocess.Popen([str(driver), "parent", str(pkg), str(tx)], stdout=out, stderr=out)
+                  try:
+                      wait_for(lambda: (tx / "parent-ready").exists() or proc.poll() is not None, "waiting for parent readiness")
+                      assert proc.poll() is None
+                      assert not (tx/"new-started").exists() and not (tx/"backup").exists() and staged.exists()
+                      if scenario == "stale-installation":
+                          compile_to(target, 2)
+                      original = digest(target)
+                      (tx / "exit-parent").touch()
+                      assert proc.wait(timeout=15) == 0
+                      if scenario == "healthy":
+                          wait_for(lambda: (tx/"healthy").exists() and not (tx/"backup").exists(), "healthy acknowledgement and cleanup")
+                          assert not (tx/"old-started").exists() and not (tx/"rolled-back").exists()
+                          assert digest(target) == digest(payload)
+                      else:
+                          wait_for(lambda: (tx/"old-started").exists(), "restored executable startup")
+                          assert (tx/"rolled-back").exists()
+                          assert digest(target) == original
+                          if scenario == "stale-installation":
+                              assert "staged update no longer matches" in process_log.read_text()
+                      assert (tx/"new-started").exists() == (scenario != "stale-installation")
+                      assert not staged.exists() and not (tx/"backup").exists()
+                      print(f"{scenario}: PASS")
+                  except BaseException:
+                      print(process_log.read_text(errors="replace"), file=sys.stderr)
+                      raise
+                  finally:
+                      if proc.poll() is None:
+                          proc.kill()
+                          proc.wait()
+          print("EXACT_PACKAGE_UPDATER_HELPER=PASS")
           PY
-      - name: Install dist
-        env:
-          DIST_VERSION: ${{ steps.version.outputs.dist }}
-        run: |
-          curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/axodotdev/cargo-dist/releases/download/v${DIST_VERSION}/cargo-dist-installer.sh" | sh
-      - name: Resolve source and plan native builds
-        id: plan
-        run: |
-          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          dist plan --output-format=json > plan-dist-manifest.json
-          matrix=$(jq -ce '
-            {include: [.ci.github.artifacts_matrix.include[] |
-              select(.targets == ["x86_64-unknown-linux-gnu"] or
-                     .targets == ["x86_64-pc-windows-msvc"]) |
-              . + {archive: (if .targets[0] == "x86_64-pc-windows-msvc"
-                then "ropy-x86_64-pc-windows-msvc.zip"
-                else "ropy-x86_64-unknown-linux-gnu.tar.xz" end)}]} |
-            select(.include | length == 2)
-          ' plan-dist-manifest.json)
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-
-  build:
-    name: Package ${{ matrix.targets[0] }}
-    needs: plan
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - name: Enable Windows long paths
-        if: runner.os == 'Windows'
-        run: git config --global core.longpaths true
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.plan.outputs.revision }}
-          persist-credentials: false
-          submodules: recursive
-      - name: Install dist
-        run: ${{ matrix.install_dist.run }}
-      - name: Install system dependencies
-        if: matrix.packages_install != ''
-        run: ${{ matrix.packages_install }}
-      - name: Build local artifacts
-        shell: bash
-        run: dist build --output-format=json ${{ matrix.dist_args }} > dist-manifest.json
-      - name: Verify outputs and record source revision
-        shell: bash
-        env:
-          ARCHIVE: ${{ matrix.archive }}
-        run: |
-          test -s "target/distrib/$ARCHIVE"
-          test -s "target/distrib/$ARCHIVE.sha256"
-          test -s dist-manifest.json
-          git rev-parse HEAD > source-revision.txt
-          cat source-revision.txt >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-test-${{ matrix.targets[0] }}-${{ needs.plan.outputs.revision }}
-          path: |
-            target/distrib/${{ matrix.archive }}
-            target/distrib/${{ matrix.archive }}.sha256
-            dist-manifest.json
-            source-revision.txt
-          if-no-files-found: error
-          retention-days: 7
-
-  build-macos-arm64:
-    name: Package macOS ARM64 DMG
-    if: inputs.macos_arm64
-    needs: plan
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.plan.outputs.revision }}
-          persist-credentials: false
-          submodules: recursive
-      - name: Install packaging tools
-        shell: bash
-        run: |
-          test "$(uname -m)" = arm64
-          command -v xz >/dev/null || brew install xz
-          rustup target add aarch64-apple-darwin
-          cargo install cargo-bundle --version 0.12.0 --locked
-      - name: Build and verify candidate package
-        shell: bash
-        env:
-          EXPECTED_REVISION: ${{ needs.plan.outputs.revision }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
-          bash scripts/build_macos_dmg.sh aarch64-apple-darwin
-          cd target/distrib || exit 1
-          test -s ropy-aarch64-apple-darwin.dmg
-          test -s ropy-aarch64-apple-darwin-app.tar.xz
-          shasum -a 256 -c ropy-aarch64-apple-darwin-app.tar.xz.sha256
-          hdiutil verify ropy-aarch64-apple-darwin.dmg
-          shasum -a 256 ropy-aarch64-apple-darwin.dmg ropy-aarch64-apple-darwin-app.tar.xz > SHA256SUMS
-          printf '%s\n' "$EXPECTED_REVISION" > source-revision.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-test-aarch64-apple-darwin-${{ needs.plan.outputs.revision }}
-          path: |
-            target/distrib/ropy-aarch64-apple-darwin.dmg
-            target/distrib/ropy-aarch64-apple-darwin-app.tar.xz
-            target/distrib/ropy-aarch64-apple-darwin-app.tar.xz.sha256
-            target/distrib/SHA256SUMS
-            target/distrib/source-revision.txt
-          if-no-files-found: error
-          retention-days: 7
