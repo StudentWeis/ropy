@@ -17,13 +17,17 @@ Record the workflow run URL, commit SHA, artifact filename, size and SHA-256. Ac
 ## Required smoke scenarios
 
 1. Install or unpack in an isolated matching-architecture desktop environment. Launch and verify the process remains alive, initially hidden in the tray.
-2. Press Control+Shift+D. Verify both visibility and keyboard focus without manually forcing focus.
-3. Copy a unique marker from a native editor and verify it appears in history. Before confirmation, replace only the isolated clipboard with a different sentinel and verify its complete value; clear the destination editor and verify its entire buffer is empty. Reactivate Ropy normally, search for and select the original marker, then confirm. Verify that the complete clipboard value changes from the sentinel to the marker. In copy mode, paste once into the blank editor; in immediate-paste mode, do not send a manual paste. Compare the entire editor buffer with the marker; empty, sentinel, duplicated or extra text fails. A substring match does not pass.
-4. Repeat that preparation and assertion with a new marker and sentinel for both copy and paste confirmation modes, and verify focus restoration without corrective focus operations.
+2. From a focused native editor, press Control+Shift+D. Verify visibility and keyboard focus without forcing focus. Dismiss with Esc and reopen twice without restarting Ropy. Check that each activation opens only one popup and that dismissal returns focus to the editor.
+3. Copy a unique marker from a native editor and verify it appears in history. Include multiline Unicode text and check that it is still searchable after a clean restart. Before confirmation, replace only the isolated clipboard with a different sentinel and verify its complete value; clear the destination editor and verify its entire buffer is empty. Reactivate Ropy normally, search for and select the original marker, then confirm. Verify that the complete clipboard value changes from the sentinel to the marker. In copy mode, paste once into the blank editor; in immediate-paste mode, do not send a manual paste. Compare the entire editor buffer with the marker; empty, sentinel, duplicated or extra text fails. A substring match does not pass.
+4. Repeat each confirmation mode with a new marker and sentinel. Check focus restoration without corrective focus operations, and check that an unrelated editor stays unchanged. Where the tray icon can open history, run the confirmation checks separately for shortcut and tray activation. Record clipboard write-back, focus restoration and editor insertion as separate results.
 5. Open the tray menu, change its language, invoke its actions and quit cleanly. Use a working StatusNotifierItem host for Linux tray rendering checks.
-6. Upgrade a disposable installation from the previous stable version. Verify startup, preserved history/settings and managed-install behavior. Exercise failed startup rollback using the updater's existing test procedure; do not substitute unit-test success for actual installation evidence.
+6. Upgrade a disposable installation from the previous stable version. Verify the new version launches and preserves history and settings. For self-updating packages, exercise failed startup rollback using the updater's existing test procedure and verify the restored version starts and reads the same data. For managed packages, verify the in-app updater does not offer to replace the app and that the package manager can upgrade it. Unit tests do not replace these checks.
 
-Test native Wayland separately using [the VM procedure](wayland-vm.md). An X11 pass on a Wayland host does not cover native Wayland input or activation.
+## Platform-specific regressions
+
+- **macOS:** In the isolated guest, test immediate paste before and after granting the required macOS permission to Ropy. Without permission, record clipboard write-back separately from insertion; it is not an automatic-paste pass. After granting permission, repeat the exact editor-buffer check.
+- **Windows:** Test direct and overflow tray activation separately, where available. For [multi-monitor placement (#113)](https://github.com/StudentWeis/ropy/issues/113), keep the editor focused on the secondary display and move the pointer to the primary display before activating. Record the editor and popup displays on first open and reopen, along with each display's scaling. Windows x64 binaries under ARM64 emulation are supplemental coverage, not a substitute for native x64.
+- **Linux:** Test native Wayland separately using [the VM procedure](wayland-vm.md) and record the compositor and architecture. X11 or XWayland does not cover native Wayland. For [the first-popup keymap timing regression (#397)](https://github.com/StudentWeis/ropy/issues/397), distinguish a normal startup pass from a test that observed the relevant event order: keyboard input before keymap initialization.
 
 ## Acceptance record
 
@@ -38,6 +42,6 @@ Attach this record and evidence to the release preparation PR or release issue. 
 | Windows x86-64 | | | Not tested | |
 | Native Wayland (record compositor) | | | Not tested | |
 
-Include source SHA, run URL, tester, timestamps, install/upgrade and rollback results, screenshots of activation/history/search/final paste, and cleanup confirmation. Use **pass**, **application failure**, **infrastructure blocked** or **partial**, with the last verified step. Resolve failures before declaring acceptance; explicitly disclose unsupported or untested combinations.
+Include source SHA, run URL, tester, timestamps, install/upgrade and rollback results, screenshots of activation/history/search/final paste, and cleanup confirmation. Use **pass**, **application failure**, **infrastructure blocked**, **partial**, or **not tested**, with the last verified step when applicable. Resolve failures before declaring acceptance; explicitly disclose unsupported or untested combinations.
 
 This is a manual release procedure, not an automated PR status check. Keep the fast PR gate independent of interactive desktops; automate a scenario only after it is repeatable in a disposable environment.
