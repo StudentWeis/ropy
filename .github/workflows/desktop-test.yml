@@ -1,6 +1,9 @@
 name: Desktop test artifacts
 
 on:
+  push:
+    branches:
+      - qa-macos-arm64-032a260
   workflow_dispatch:
     inputs:
       ref:
@@ -30,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ inputs.ref || (github.event_name == 'push' && '032a2604d1321a17c4f9937fcfad0c17cce60ec1') || github.sha }}
           persist-credentials: false
           submodules: recursive
       - uses: actions/setup-python@v7
@@ -67,6 +70,7 @@ jobs:
 
   build:
     name: Package ${{ matrix.targets[0] }}
+    if: github.event_name != 'push'
     needs: plan
     strategy:
       fail-fast: false
@@ -113,7 +117,7 @@ jobs:
 
   build-macos-arm64:
     name: Package macOS ARM64 DMG
-    if: inputs.macos_arm64
+    if: inputs.macos_arm64 || github.event_name == 'push'
     needs: plan
     runs-on: macos-26
     timeout-minutes: 60
