@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.7.5] - 2026-12-12
+
 ### Improvements
 
 - Check for updates under `weihyo/ropy` and use `weihyo/tap/ropy` for new Homebrew installations.
