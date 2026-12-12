@@ -8,7 +8,7 @@ use super::{
 };
 
 /// GitHub repository coordinates
-const REPO_OWNER: &str = "StudentWeis";
+const REPO_OWNER: &str = "weihyo";
 const REPO_NAME: &str = "ropy";
 
 /// Build target triple, injected by `build.rs`
@@ -299,7 +299,7 @@ mod tests {
         let url = stable_release_manifest_url();
         assert_eq!(
             url,
-            "https://github.com/StudentWeis/ropy/releases/latest/download/latest.json"
+            "https://github.com/weihyo/ropy/releases/latest/download/latest.json"
         );
         assert!(!url.contains("api.github.com"));
     }
@@ -314,12 +314,12 @@ mod tests {
                 "assets": [
                     {
                         "name": "ropy-aarch64-apple-darwin.tar.xz",
-                        "browser_download_url": "https://github.com/StudentWeis/ropy/releases/download/0.6.0/ropy-aarch64-apple-darwin.tar.xz",
+                        "browser_download_url": "https://github.com/weihyo/ropy/releases/download/0.6.0/ropy-aarch64-apple-darwin.tar.xz",
                         "size": 4096
                     },
                     {
                         "name": "ropy-aarch64-apple-darwin.tar.xz.sha256",
-                        "browser_download_url": "https://github.com/StudentWeis/ropy/releases/download/0.6.0/ropy-aarch64-apple-darwin.tar.xz.sha256",
+                        "browser_download_url": "https://github.com/weihyo/ropy/releases/download/0.6.0/ropy-aarch64-apple-darwin.tar.xz.sha256",
                         "size": 99
                     }
                 ]

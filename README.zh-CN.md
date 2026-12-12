@@ -3,12 +3,12 @@
 <h2 align="center"><em><strong>R</strong>opy <strong>O</strong>rganizes <strong>P</strong>revious <strong>Y</strong>anks</em></h2>
 
 <p align="center">
-<a href="https://github.com/studentweis/ropy/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
-<a href="https://github.com/studentweis/ropy/releases"><img src="https://img.shields.io/github/v/release/studentweis/ropy" alt="Release"></a>
+<a href="https://github.com/weihyo/ropy/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
+<a href="https://github.com/weihyo/ropy/releases"><img src="https://img.shields.io/github/v/release/weihyo/ropy" alt="Release"></a>
 <a href="https://rust-lang.org"><img src="https://img.shields.io/badge/language-Rust-orange" alt="Language"></a>
 <br>
-<a href="https://github.com/studentweis/ropy"><img src="https://img.shields.io/github/stars/studentweis/ropy?style=social" alt="Stars"></a>
-<a href="https://github.com/studentweis/ropy/issues"><img src="https://img.shields.io/github/issues/studentweis/ropy" alt="Issues"></a>
+<a href="https://github.com/weihyo/ropy"><img src="https://img.shields.io/github/stars/weihyo/ropy?style=social" alt="Stars"></a>
+<a href="https://github.com/weihyo/ropy/issues"><img src="https://img.shields.io/github/issues/weihyo/ropy" alt="Issues"></a>
 </p>
 
 <p align="center">使用 Rust 和 GPUI 编写的跨平台原生剪贴板管理器。</p>
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-<img src="https://raw.githubusercontent.com/StudentWeis/ropy-images/main/screenshots/2026-10-09/ropy-themes.png" alt="Ropy" width="80%">
+<img src="https://raw.githubusercontent.com/weihyo/ropy-images/main/screenshots/2026-10-09/ropy-themes.png" alt="Ropy" width="80%">
 </p>
 
 ## 特性
@@ -35,14 +35,14 @@
 
 ## 安装
 
-从 [Releases](https://github.com/StudentWeis/ropy/releases) 下载预编译二进制文件，或通过以下包管理器安装。
+从 [Releases](https://github.com/weihyo/ropy/releases) 下载预编译二进制文件，或通过以下包管理器安装。
 
 ### macOS
 
-通过自建 [Homebrew tap](https://github.com/StudentWeis/homebrew-tap) 安装（使用 `brew upgrade --cask ropy` 升级；安装交由 Homebrew 管理，应用内仍可检查更新）：
+通过自建 [Homebrew tap](https://github.com/weihyo/homebrew-tap) 安装（使用 `brew upgrade --cask ropy` 升级；安装交由 Homebrew 管理，应用内仍可检查更新）：
 
 ```sh
-brew install --cask studentweis/tap/ropy
+brew install --cask weihyo/tap/ropy
 ```
 
 手动安装 DMG 时，先确认下载来源可信，再将 `Ropy.app` 拖到应用程序文件夹。
@@ -108,10 +108,10 @@ scoop install ropy
 
 ## Star 历史
 
-<a href="https://www.star-history.com/?repos=studentweis%2Fropy&type=date&legend=top-left">
+<a href="https://www.star-history.com/?repos=weihyo%2Fropy&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=studentweis/ropy&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=studentweis/ropy&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=studentweis/ropy&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=weihyo/ropy&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=weihyo/ropy&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=weihyo/ropy&type=date&legend=top-left" />
  </picture>
 </a>

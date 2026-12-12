@@ -20,8 +20,8 @@ use crate::{
     updater::models::UpdateStatus,
 };
 
-const LICENSE_URL: &str = "https://github.com/StudentWeis/ropy/blob/main/LICENSE";
-const GITHUB_URL: &str = "https://github.com/StudentWeis/ropy";
+const LICENSE_URL: &str = "https://github.com/weihyo/ropy/blob/main/LICENSE";
+const GITHUB_URL: &str = "https://github.com/weihyo/ropy";
 const XIAOHONGSHU_URL: &str = "https://xhslink.com/m/Ar6O3JkYc0X";
 
 fn render_social_link_button(

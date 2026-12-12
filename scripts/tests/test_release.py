@@ -315,7 +315,7 @@ exit 7
         notes.write_text('Release "notes"\n第二行\n')
         return subprocess.run(
             ["bash", str(ROOT / "scripts/generate_update_manifest.sh"),
-             str(self.work), "StudentWeis/ropy", "v0.5.5", str(notes),
+             str(self.work), "weihyo/ropy", "v0.5.5", str(notes),
              str(self.work / "latest.json"), str(plan)], capture_output=True, text=True,
         )
 
@@ -336,7 +336,7 @@ exit 7
         for asset in manifest["assets"]:
             self.assertEqual(asset["size"], (self.work / asset["name"]).stat().st_size)
             self.assertEqual(asset["browser_download_url"],
-                             f"https://github.com/StudentWeis/ropy/releases/download/v0.5.5/{asset['name']}")
+                             f"https://github.com/weihyo/ropy/releases/download/v0.5.5/{asset['name']}")
 
     def test_manifest_missing_checksum_fails(self):
         windows = "ropy-x86_64-pc-windows-msvc.zip"

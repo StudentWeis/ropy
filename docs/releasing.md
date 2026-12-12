@@ -66,15 +66,15 @@ Windows resource generation requires a Windows host. The build script rejects cr
 
 ## Self-hosted Homebrew Cask
 
-`StudentWeis/homebrew-tap` owns `Casks/ropy.rb`, its renderer (`scripts/sync.py`), unit tests (`scripts/tests/test_sync.py`), and the shared `.github/workflows/publish-tap.yml` workflow. The stable GitHub Release DMGs remain the download source.
+`weihyo/homebrew-tap` owns `Casks/ropy.rb`, its renderer (`scripts/sync.py`), unit tests (`scripts/tests/test_sync.py`), and the shared `.github/workflows/publish-tap.yml` workflow. The stable GitHub Release DMGs remain the download source.
 
-`.github/workflows/homebrew.yml` runs on `main` after the tag Release workflow succeeds, or manually via `workflow_dispatch` to retry synchronization. It uses `workflow_run` because releases created with `GITHUB_TOKEN` do not trigger a second release-event workflow, and delegates synchronization to `StudentWeis/homebrew-tap/.github/workflows/publish-tap.yml@main`. The shared workflow resolves the latest stable release, verifies GitHub-published SHA-256 digests for both DMGs, refuses downgrades or same-version digest changes, runs `ruby -c`, and pushes the updated Cask to the tap. The tap requires a write-enabled SSH deploy key stored as the Ropy repository secret `HOMEBREW_TAP_DEPLOY_KEY`. The regular `GITHUB_TOKEN` only reads release assets. Do not use a personal access token for cross-repository writes. Synchronization failure does not undo a published release; retry the workflow after fixing the failure.
+`.github/workflows/homebrew.yml` runs on `main` after the tag Release workflow succeeds, or manually via `workflow_dispatch` to retry synchronization. It uses `workflow_run` because releases created with `GITHUB_TOKEN` do not trigger a second release-event workflow, and delegates synchronization to `weihyo/homebrew-tap/.github/workflows/publish-tap.yml@main`. The shared workflow resolves the latest stable release, verifies GitHub-published SHA-256 digests for both DMGs, refuses downgrades or same-version digest changes, runs `ruby -c`, and pushes the updated Cask to the tap. The tap requires a write-enabled SSH deploy key stored as the Ropy repository secret `HOMEBREW_TAP_DEPLOY_KEY`. The regular `GITHUB_TOKEN` only reads release assets. Do not use a personal access token for cross-repository writes. Synchronization failure does not undo a published release; retry the workflow after fixing the failure.
 
-Ropy recognizes Homebrew Cask installs by checking standard Caskroom links that point to the running `Ropy.app` bundle, including custom `--appdir` targets. Until a release carrying Caskroom link detection ships, the Cask also keeps `touch "Ropy.app/Contents/.ropy-managed"` so existing installations remain managed; remove that marker step from `StudentWeis/homebrew-tap` after that release publishes so future signed bundles are not modified on disk. Do not declare `auto_updates true`; Homebrew is responsible for upgrades. Ordinary uninstall preserves clipboard history and configuration. No `zap` is provided to avoid accidental deletion of clipboard data.
+Ropy recognizes Homebrew Cask installs by checking standard Caskroom links that point to the running `Ropy.app` bundle, including custom `--appdir` targets. Until a release carrying Caskroom link detection ships, the Cask also keeps `touch "Ropy.app/Contents/.ropy-managed"` so existing installations remain managed; remove that marker step from `weihyo/homebrew-tap` after that release publishes so future signed bundles are not modified on disk. Do not declare `auto_updates true`; Homebrew is responsible for upgrades. Ordinary uninstall preserves clipboard history and configuration. No `zap` is provided to avoid accidental deletion of clipboard data.
 
 The current DMGs are unsigned. At the user's request, the self-hosted Cask runs `/usr/bin/xattr -r -d com.apple.quarantine` against only the installed Ropy.app. The install-time `{{appdir}}` token respects a custom application directory. No sudo is used and other attributes are preserved. Recursive deletion tolerates an absent quarantine attribute. Other command errors stop installation and print the error. This does not sign or notarize the app and is specific to this self-hosted tap; it is not suitable for an official Homebrew Cask submission. Remove `postflight_steps` once signed and notarized bundles ship.
 
-Validate syntax, style, download/unpacking and both architecture hashes in `StudentWeis/homebrew-tap`. On a machine without an existing Ropy installation, smoke-test installation, launch, managed update behavior, upgrade/reinstall and uninstall before publishing packaging changes. Never overwrite an existing app or clipboard data for tests.
+Validate syntax, style, download/unpacking and both architecture hashes in `weihyo/homebrew-tap`. On a machine without an existing Ropy installation, smoke-test installation, launch, managed update behavior, upgrade/reinstall and uninstall before publishing packaging changes. Never overwrite an existing app or clipboard data for tests.
 
 ## AUR package (`ropy-bin`)
 
@@ -87,7 +87,7 @@ Inside an `archlinux:base-devel` container, the workflow validates `PKGBUILD` sy
 To regenerate `PKGBUILD` locally:
 
 ```sh
-gh release download 0.7.1 --repo StudentWeis/ropy --pattern 'ropy-x86_64-unknown-linux-gnu.tar.xz' --dir /tmp/ropy-linux
+gh release download 0.7.1 --repo weihyo/ropy --pattern 'ropy-x86_64-unknown-linux-gnu.tar.xz' --dir /tmp/ropy-linux
 python3 scripts/generate_aur_pkgbuild.py 0.7.1 /tmp/ropy-linux/ropy-x86_64-unknown-linux-gnu.tar.xz /tmp/PKGBUILD
 ```
 
@@ -98,7 +98,7 @@ For packaging-only changes (such as `depends` or `ropy.desktop`), update `script
 The main branch requires the aggregate `Precheck (fmt + clippy + test + i18n/icons/themes)` check and the Release `plan` check, with the PR up to date before merge. [Testing](testing.md) describes the jobs behind the aggregate check. GitHub branch protection is server configuration, not something workflow YAML enables itself; the reviewed API payload is `.github/main-branch-protection.json`. Administrators reconcile it with:
 
 ```sh
-gh api --method PUT repos/StudentWeis/ropy/branches/main/protection \
+gh api --method PUT repos/weihyo/ropy/branches/main/protection \
     --input .github/main-branch-protection.json
 ```
 

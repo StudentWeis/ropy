@@ -3,12 +3,12 @@
 <h2 align="center"><em><strong>R</strong>opy <strong>O</strong>rganizes <strong>P</strong>revious <strong>Y</strong>anks</em></h2>
 
 <p align="center">
-<a href="https://github.com/studentweis/ropy/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
-<a href="https://github.com/studentweis/ropy/releases"><img src="https://img.shields.io/github/v/release/studentweis/ropy" alt="Release"></a>
+<a href="https://github.com/weihyo/ropy/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License"></a>
+<a href="https://github.com/weihyo/ropy/releases"><img src="https://img.shields.io/github/v/release/weihyo/ropy" alt="Release"></a>
 <a href="https://rust-lang.org"><img src="https://img.shields.io/badge/language-Rust-orange" alt="Language"></a>
 <br>
-<a href="https://github.com/studentweis/ropy"><img src="https://img.shields.io/github/stars/studentweis/ropy?style=social" alt="Stars"></a>
-<a href="https://github.com/studentweis/ropy/issues"><img src="https://img.shields.io/github/issues/studentweis/ropy" alt="Issues"></a>
+<a href="https://github.com/weihyo/ropy"><img src="https://img.shields.io/github/stars/weihyo/ropy?style=social" alt="Stars"></a>
+<a href="https://github.com/weihyo/ropy/issues"><img src="https://img.shields.io/github/issues/weihyo/ropy" alt="Issues"></a>
 </p>
 
 <p align="center">Cross-platform, lightweight clipboard manager written in Rust and GPUI.</p>
@@ -16,7 +16,7 @@
 <p align="center">English | <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
-<img src="https://raw.githubusercontent.com/StudentWeis/ropy-images/main/screenshots/2026-10-09/ropy-themes.png" alt="Ropy" width="80%">
+<img src="https://raw.githubusercontent.com/weihyo/ropy-images/main/screenshots/2026-10-09/ropy-themes.png" alt="Ropy" width="80%">
 </p>
 
 ## Features
@@ -33,14 +33,14 @@
 
 ## Installation
 
-Download pre-built binaries from [Releases](https://github.com/StudentWeis/ropy/releases), or install via a package manager below.
+Download pre-built binaries from [Releases](https://github.com/weihyo/ropy/releases), or install via a package manager below.
 
 ### macOS
 
-Install with the self-hosted [Homebrew tap](https://github.com/StudentWeis/homebrew-tap) (`brew upgrade --cask ropy` to update; updates are managed by Homebrew, while in-app update checks remain available):
+Install with the self-hosted [Homebrew tap](https://github.com/weihyo/homebrew-tap) (`brew upgrade --cask ropy` to update; updates are managed by Homebrew, while in-app update checks remain available):
 
 ```sh
-brew install --cask studentweis/tap/ropy
+brew install --cask weihyo/tap/ropy
 ```
 
 For a manual DMG install, verify that you trust the download source and drag `Ropy.app` to Applications.
@@ -104,10 +104,10 @@ Use the [documentation index](docs/README.md) to find user guides, development a
 
 ## Star History
 
-<a href="https://www.star-history.com/?repos=studentweis%2Fropy&type=date&legend=top-left">
+<a href="https://www.star-history.com/?repos=weihyo%2Fropy&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=studentweis/ropy&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=studentweis/ropy&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=studentweis/ropy&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=weihyo/ropy&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=weihyo/ropy&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=weihyo/ropy&type=date&legend=top-left" />
  </picture>
 </a>

@@ -6,7 +6,7 @@ For all other user and contributor guides, use the [documentation index](README.
 
 ## Version and quick start
 
-This guide describes the implementation merged in [PR #234](https://github.com/StudentWeis/ropy/pull/234), which addresses [Issue #142](https://github.com/StudentWeis/ropy/issues/142). Use a build containing that change; older releases may still use XWayland. No separate Wayland build or feature flag is needed for the standard build.
+This guide describes the implementation merged in [PR #234](https://github.com/weihyo/ropy/pull/234), which addresses [Issue #142](https://github.com/weihyo/ropy/issues/142). Use a build containing that change; older releases may still use XWayland. No separate Wayland build or feature flag is needed for the standard build.
 
 1. Start Ropy inside your Wayland session with `ropy --show`.
 2. Configure activation using the portal, Hyprland integration or a manual `ropy --show` binding described below. A tray icon is not required for this path.

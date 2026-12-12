@@ -36,4 +36,4 @@ Read [project-doc](.agents/skills/project-doc/SKILL.md) before writing or reorga
 
 Maintainers use [Release workflow maintenance](docs/releasing.md#protected-release-sequence) for version preparation and publishing, and [Release package acceptance](docs/release-acceptance.md) for exact-artifact GUI evidence. Preparing documentation or a PR does not authorize publishing or merging.
 
-Report bugs and feature suggestions through the matching [Issue template](https://github.com/StudentWeis/ropy/issues/new/choose). Include the platform, version, reproduction steps and relevant logs without personal clipboard content.
+Report bugs and feature suggestions through the matching [Issue template](https://github.com/weihyo/ropy/issues/new/choose). Include the platform, version, reproduction steps and relevant logs without personal clipboard content.
