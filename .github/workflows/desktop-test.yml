@@ -1,9 +1,6 @@
 name: Desktop test artifacts
 
 on:
-  push:
-    branches:
-      - qa-ropy-desktop-x64-032a260
   workflow_dispatch:
     inputs:
       ref:
@@ -33,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || (github.event_name == 'push' && '032a2604d1321a17c4f9937fcfad0c17cce60ec1') || github.sha }}
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
           submodules: recursive
       - uses: actions/setup-python@v7
