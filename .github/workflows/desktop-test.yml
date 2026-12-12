@@ -1,157 +1,177 @@
 name: Desktop test artifacts
-
-on:
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: Branch, tag or commit to package (blank uses the selected workflow ref)
-        required: false
-        type: string
-
-      macos_arm64:
-        description: Also build the macOS ARM64 DMG and app archive
-        default: false
-        type: boolean
-
+"on":
+  push:
+    branches: [qa-ropy-native-x64-032a260]
 permissions:
+  actions: read
   contents: read
-
 jobs:
-  plan:
-    name: Resolve desktop test revision
-    runs-on: ubuntu-22.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
-    outputs:
-      revision: ${{ steps.plan.outputs.revision }}
-      matrix: ${{ steps.plan.outputs.matrix }}
+  native-linux-x64:
+    name: Native Linux x86-64 private X11 smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-          persist-credentials: false
-          submodules: recursive
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.x'
-      - name: Read cargo-dist version from the selected source
-        id: version
+      - name: Fetch and verify exact archived package
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import tomllib
-          with open("dist-workspace.toml", "rb") as source:
-              print("dist=" + tomllib.load(source)["dist"]["cargo-dist-version"])
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          uname -a
+          grep -m1 '^model name' /proc/cpuinfo
+          mkdir -m 700 "$RUNNER_TEMP/ropy-native"
+          cd "$RUNNER_TEMP/ropy-native"
+          gh api repos/StudentWeis/ropy/actions/artifacts/16603887797/zip > candidate.zip
+          echo '60a89526a095de67ccaf5be8deea2fb742b7bf8ccf4c654ac86e5056697c1a6e  candidate.zip' | sha256sum -c
+          unzip -q candidate.zip
+          test "$(cat source-revision.txt)" = 032a2604d1321a17c4f9937fcfad0c17cce60ec1
+          a=target/distrib/ropy-x86_64-unknown-linux-gnu.tar.xz
+          echo "c9de503047b159c8ae0112755b1be53e99c4695c086d668d4582acd303a2e1df  $a" | sha256sum -c
+          tar -xJf "$a"
+          file ropy-x86_64-unknown-linux-gnu/ropy
+          sha256sum ropy-x86_64-unknown-linux-gnu/ropy
+      - name: Install dependencies in disposable runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool xclip xfwm4 x11-utils dbus-x11 python3-gi gir1.2-gtk-3.0 libxdo3 libxkbcommon-x11-0 libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers xfonts-base imagemagick
+      - name: Exercise both clipboard modes over private X11
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ropy-native"
+          cat > editor.py <<'PY'
+          import sys, pathlib, gi
+          gi.require_version("Gtk", "3.0")
+          from gi.repository import Gtk
+          prefix, title, seed_file = sys.argv[1:]
+          prefix = pathlib.Path(prefix)
+          seed = pathlib.Path(seed_file)
+          win = Gtk.Window(title=title)
+          win.set_default_size(650, 350)
+          editor = Gtk.TextView()
+          buf = editor.get_buffer()
+          def snapshot(*_):
+              prefix.with_suffix(".txt").write_text(buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True))
+          buf.connect("changed", snapshot)
+          if seed.is_file():
+              buf.set_text(seed.read_text())
+          snapshot()
+          win.add(editor)
+          win.connect("destroy", Gtk.main_quit)
+          win.show_all()
+          editor.grab_focus()
+          Gtk.main()
           PY
-      - name: Install dist
-        env:
-          DIST_VERSION: ${{ steps.version.outputs.dist }}
-        run: |
-          curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/axodotdev/cargo-dist/releases/download/v${DIST_VERSION}/cargo-dist-installer.sh" | sh
-      - name: Resolve source and plan native builds
-        id: plan
-        run: |
-          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          dist plan --output-format=json > plan-dist-manifest.json
-          matrix=$(jq -ce '
-            {include: [.ci.github.artifacts_matrix.include[] |
-              select(.targets == ["x86_64-unknown-linux-gnu"] or
-                     .targets == ["x86_64-pc-windows-msvc"]) |
-              . + {archive: (if .targets[0] == "x86_64-pc-windows-msvc"
-                then "ropy-x86_64-pc-windows-msvc.zip"
-                else "ropy-x86_64-unknown-linux-gnu.tar.xz" end)}]} |
-            select(.include | length == 2)
-          ' plan-dist-manifest.json)
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-
-  build:
-    name: Package ${{ matrix.targets[0] }}
-    needs: plan
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - name: Enable Windows long paths
-        if: runner.os == 'Windows'
-        run: git config --global core.longpaths true
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.plan.outputs.revision }}
-          persist-credentials: false
-          submodules: recursive
-      - name: Install dist
-        run: ${{ matrix.install_dist.run }}
-      - name: Install system dependencies
-        if: matrix.packages_install != ''
-        run: ${{ matrix.packages_install }}
-      - name: Build local artifacts
-        shell: bash
-        run: dist build --output-format=json ${{ matrix.dist_args }} > dist-manifest.json
-      - name: Verify outputs and record source revision
-        shell: bash
-        env:
-          ARCHIVE: ${{ matrix.archive }}
-        run: |
-          test -s "target/distrib/$ARCHIVE"
-          test -s "target/distrib/$ARCHIVE.sha256"
-          test -s dist-manifest.json
-          git rev-parse HEAD > source-revision.txt
-          cat source-revision.txt >> "$GITHUB_STEP_SUMMARY"
+          cat > run-x11.sh <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          root=$(cd "$(dirname "$0")" && pwd)
+          out=$(mktemp -d "$root/native-x11.XXXXXX")
+          mode=$1
+          echo "mode=$mode out=$out"
+          export XDG_CONFIG_HOME=$out/config XDG_DATA_HOME=$out/data XDG_CACHE_HOME=$out/cache XDG_STATE_HOME=$out/state XDG_RUNTIME_DIR=$out/runtime TMPDIR=$out/tmp XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 GDK_SCALE=1
+          unset WAYLAND_DISPLAY WAYLAND_SOCKET SWAYSOCK
+          mkdir -p "$XDG_CONFIG_HOME/ropy" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$TMPDIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          printf '[confirm]\nmode = "%s"\n' "$mode" > "$XDG_CONFIG_HOME/ropy/config.toml"
+          marker="ropyqa-$(basename "$out")"
+          printf '%s\n第二行：剪贴板 ✅\n第三行' "$marker" > "$out/expected"
+          printf 'sentinel-%s\n独立哨兵' "$marker" > "$out/sentinel"
+          export DISPLAY=:173
+          [[ ! -e /tmp/.X173-lock && ! -e /tmp/.X11-unix/X173 ]]
+          export XAUTHORITY="$out/Xauthority"
+          touch "$XAUTHORITY"
+          chmod 600 "$XAUTHORITY"
+          xauth -q add "$DISPLAY" . "$(mcookie)"
+          pids=()
+          cleanup(){ local code=$?; if [[ $code -ne 0 ]]; then tail -100 "$out/"*.log 2>/dev/null || :; fi; kill "${pids[@]}" 2>/dev/null || :; wait 2>/dev/null || :; echo "cleanup code=$code"; }
+          trap cleanup EXIT
+          Xvfb "$DISPLAY" -auth "$XAUTHORITY" -screen 0 1280x960x24 -nolisten tcp >"$out/xvfb.log" 2>&1 & pids+=($!)
+          for _ in {1..40}; do xdpyinfo >/dev/null 2>&1 && break; sleep .15; done
+          xdpyinfo >/dev/null
+          xfwm4 --compositor=off > "$out/wm.log" 2>&1 & pids+=($!)
+          active(){ xdotool getactivewindow getwindowpid 2>/dev/null || true; }
+          waitfocus(){ for _ in {1..45}; do [[ "$(active)" = "$1" ]] && return; sleep .15; done; return 1; }
+          clip(){ timeout 3 xclip -selection clipboard -o > "$out/clipboard"; }
+          screenshot(){ if command -v import >/dev/null; then import -window root "$out/$1.png" || :; fi; }
+          testbin="$root/ropy-x86_64-unknown-linux-gnu/ropy"
+          /usr/bin/python3 "$root/editor.py" "$out/unrelated" RopyUnrelated "$out/sentinel" >"$out/unrelated.log" 2>&1 & pids+=($!)
+          sleep 1
+          /usr/bin/python3 "$root/editor.py" "$out/edit" RopyTestEditor "$out/expected" >"$out/editor.log" 2>&1 & editor=$!; pids+=("$editor")
+          waitfocus "$editor"
+          "$testbin" >"$out/ropy-first.log" 2>&1 & rp=$!; pids+=("$rp")
+          sleep 4
+          kill -0 "$rp"
+          test "$(active)" = "$editor"
+          xdotool key --clearmodifiers ctrl+a ctrl+c
+          sleep 3
+          clip && cmp "$out/clipboard" "$out/expected"
+          xdotool key --clearmodifiers ctrl+shift+d
+          waitfocus "$rp"
+          xdotool key --clearmodifiers Escape
+          waitfocus "$editor"
+          kill -TERM "$rp"; wait "$rp" 2>/dev/null || :
+          "$testbin" >"$out/ropy.log" 2>&1 & rp=$!; pids+=("$rp")
+          sleep 4
+          kill -0 "$rp"
+          test "$(active)" = "$editor"
+          xclip -selection clipboard < "$out/sentinel"
+          sleep 2
+          clip && cmp "$out/clipboard" "$out/sentinel"
+          xdotool key --clearmodifiers ctrl+a BackSpace
+          sleep .5
+          test -f "$out/edit.txt" && test ! -s "$out/edit.txt"
+          xdotool key --clearmodifiers ctrl+shift+d
+          waitfocus "$rp"; echo HOTKEY_FOCUS=PASS
+          xdotool key --clearmodifiers slash
+          sleep 1
+          xdotool type --clearmodifiers --delay 125 "$marker"
+          sleep 1
+          screenshot search
+          xdotool key --clearmodifiers Return
+          sleep 3
+          if [[ "$(active)" = "$rp" ]] && clip && cmp -s "$out/clipboard" "$out/sentinel"; then xdotool key --clearmodifiers Return; fi
+          sleep 3
+          clip && cmp "$out/clipboard" "$out/expected"
+          echo WRITEBACK_COLD_RESTART=PASS
+          waitfocus "$editor"; echo FOCUS_RETURN=PASS
+          if [[ "$mode" = copy_to_clipboard ]]; then
+            test ! -s "$out/edit.txt"
+            xdotool key --clearmodifiers ctrl+v
+            sleep 1
+          fi
+          cmp "$out/edit.txt" "$out/expected"
+          cmp "$out/unrelated.txt" "$out/sentinel"
+          sha256sum "$out/edit.txt" "$out/expected"
+          echo EXACT_UNICODE_BUFFER_AND_UNRELATED_UNCHANGED=PASS
+          screenshot after
+          for _ in 1 2; do
+            xdotool key --clearmodifiers ctrl+shift+d
+            waitfocus "$rp"
+            xdotool key --clearmodifiers Escape
+            waitfocus "$editor"
+          done
+          echo ESCAPE_REOPEN_2_OF_2=PASS
+          SH
+          bash -n run-x11.sh
+          pass=0; fail=0
+          for mode in copy_to_clipboard paste_immediately copy_to_clipboard paste_immediately; do
+            if timeout --kill-after=5s 75s dbus-run-session -- bash run-x11.sh "$mode"; then
+              pass=$((pass+1))
+            else
+              fail=$((fail+1))
+            fi
+          done
+          printf 'passed=%s failed=%s\n' "$pass" "$fail"
+          test ! -e /tmp/.X173-lock
+          test ! -e /tmp/.X11-unix/X173
+          test "$pass" -eq 4
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
-          name: desktop-test-${{ matrix.targets[0] }}-${{ needs.plan.outputs.revision }}
+          name: native-x64-x11-evidence-032a260
           path: |
-            target/distrib/${{ matrix.archive }}
-            target/distrib/${{ matrix.archive }}.sha256
-            dist-manifest.json
-            source-revision.txt
-          if-no-files-found: error
-          retention-days: 7
-
-  build-macos-arm64:
-    name: Package macOS ARM64 DMG
-    if: inputs.macos_arm64
-    needs: plan
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.plan.outputs.revision }}
-          persist-credentials: false
-          submodules: recursive
-      - name: Install packaging tools
-        shell: bash
-        run: |
-          test "$(uname -m)" = arm64
-          command -v xz >/dev/null || brew install xz
-          rustup target add aarch64-apple-darwin
-          cargo install cargo-bundle --version 0.12.0 --locked
-      - name: Build and verify candidate package
-        shell: bash
-        env:
-          EXPECTED_REVISION: ${{ needs.plan.outputs.revision }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
-          bash scripts/build_macos_dmg.sh aarch64-apple-darwin
-          cd target/distrib || exit 1
-          test -s ropy-aarch64-apple-darwin.dmg
-          test -s ropy-aarch64-apple-darwin-app.tar.xz
-          shasum -a 256 -c ropy-aarch64-apple-darwin-app.tar.xz.sha256
-          hdiutil verify ropy-aarch64-apple-darwin.dmg
-          shasum -a 256 ropy-aarch64-apple-darwin.dmg ropy-aarch64-apple-darwin-app.tar.xz > SHA256SUMS
-          printf '%s\n' "$EXPECTED_REVISION" > source-revision.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-test-aarch64-apple-darwin-${{ needs.plan.outputs.revision }}
-          path: |
-            target/distrib/ropy-aarch64-apple-darwin.dmg
-            target/distrib/ropy-aarch64-apple-darwin-app.tar.xz
-            target/distrib/ropy-aarch64-apple-darwin-app.tar.xz.sha256
-            target/distrib/SHA256SUMS
-            target/distrib/source-revision.txt
-          if-no-files-found: error
+            ${{ runner.temp }}/ropy-native/source-revision.txt
+            ${{ runner.temp }}/ropy-native/native-x11.*/*.png
+            ${{ runner.temp }}/ropy-native/native-x11.*/*.log
+          if-no-files-found: warn
           retention-days: 7
