@@ -2,7 +2,7 @@
 
 Use a disposable Linux VM to test the native Wayland popup against a **native Wayland editor**, with XWayland disabled. A successful X11-only clipboard test does not cover this boundary. See [wayland.md](wayland.md) for the supported application behavior.
 
-The native results below correspond to [PR #234](https://github.com/StudentWeis/ropy/pull/234) (source commit `424c718`, merged as `6328331`). They establish the Sway regression baseline, not certification of every Wayland desktop.
+The native results below correspond to [PR #234](https://github.com/weihyo/ropy/pull/234) (source commit `424c718`, merged as `6328331`). They establish the Sway regression baseline, not certification of every Wayland desktop.
 
 ## Procedure status and prerequisites
 

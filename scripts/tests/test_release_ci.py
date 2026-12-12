@@ -23,7 +23,7 @@ class ReleaseCiTests(unittest.TestCase):
             gh.chmod(0o755)
             return subprocess.run(
                 ["python3", str(ROOT / "scripts/check/check_release_ci.py"),
-                 "StudentWeis/ropy", SHA], capture_output=True, text=True,
+                 "weihyo/ropy", SHA], capture_output=True, text=True,
                 env=dict(os.environ, PATH=f"{work}:{os.environ['PATH']}",
                          RESPONSE=str(response), FAIL_API=str(int(api_failure))),
             )

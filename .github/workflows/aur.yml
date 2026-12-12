@@ -37,7 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Always resolve latest stable, so a delayed older event cannot downgrade AUR.
-          gh release view --repo StudentWeis/ropy --json tagName,isDraft,isPrerelease,assets > "$RUNNER_TEMP/aur-release.json"
+          gh release view --repo weihyo/ropy --json tagName,isDraft,isPrerelease,assets > "$RUNNER_TEMP/aur-release.json"
 
       - name: Configure AUR SSH and clone ropy-bin
         env:

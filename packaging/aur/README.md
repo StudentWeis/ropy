@@ -86,4 +86,4 @@ The installed `/usr/bin/ropy` passed these checks in an authenticated Xvfb/Openb
 
 Namcap reports warnings for the intentional x86_64-only source naming, `libgcc` satisfied through `gcc-libs`, and the dynamically loaded EGL/Wayland dependencies. These were reviewed rather than treating a successful namcap exit as a warning-free result.
 
-This validates the packaged application on software-rendered X11. It is not an `extra-x86_64-build` result and does not certify native Wayland, hardware graphics, ARM64, macOS or Windows GUI behavior. The original `0.6.1` GUI blocker is fixed by [#326](https://github.com/StudentWeis/ropy/pull/326); acceptance used the published `0.6.2` bytes, not a branch build.
+This validates the packaged application on software-rendered X11. It is not an `extra-x86_64-build` result and does not certify native Wayland, hardware graphics, ARM64, macOS or Windows GUI behavior. The original `0.6.1` GUI blocker is fixed by [#326](https://github.com/weihyo/ropy/pull/326); acceptance used the published `0.6.2` bytes, not a branch build.

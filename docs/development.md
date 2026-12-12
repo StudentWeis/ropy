@@ -13,7 +13,7 @@ Use this guide to prepare a source checkout and run local commands. For patch su
 ## Build and run
 
 ```sh
-git clone https://github.com/StudentWeis/ropy.git
+git clone https://github.com/weihyo/ropy.git
 cd ropy
 cargo build --locked --release
 ./target/release/ropy

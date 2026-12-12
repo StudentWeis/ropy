@@ -36,4 +36,4 @@
 
 维护者按照[发布流程](docs/releasing.md#protected-release-sequence)准备版本和发布，按照[发布包验收](docs/release-acceptance.md)记录精确制品的 GUI 证据。整理文档或创建 PR 不代表获准发布或合并。
 
-报告缺陷或功能建议时，选择对应的 [Issue 模板](https://github.com/StudentWeis/ropy/issues/new/choose)，提供平台、版本、复现步骤和相关日志，不附带个人剪贴板内容。
+报告缺陷或功能建议时，选择对应的 [Issue 模板](https://github.com/weihyo/ropy/issues/new/choose)，提供平台、版本、复现步骤和相关日志，不附带个人剪贴板内容。

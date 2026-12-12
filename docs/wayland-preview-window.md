@@ -1,6 +1,6 @@
 # Native preview popup on Wayland
 
-Status: implemented in the working tree for [Issue #346](https://github.com/StudentWeis/ropy/issues/346), November 2026; not released. The implementation uses gpui-kit 0.9.1 and the locked gpui-pre 0.3.12 backend. Native acceptance is separate from the headless regression tests below.
+Status: implemented in the working tree for [Issue #346](https://github.com/weihyo/ropy/issues/346), November 2026; not released. The implementation uses gpui-kit 0.9.1 and the locked gpui-pre 0.3.12 backend. Native acceptance is separate from the headless regression tests below.
 
 The hold-key and hover preview of a clipboard record opens a second native window. Wayland now uses a non-grabbing `WindowKind::AnchoredPopup` parented to the history window. X11, macOS and Windows keep `WindowKind::PopUp` and the existing absolute-bounds placement. This page records the original problem, the placement decision and the remaining native acceptance checks.
 
