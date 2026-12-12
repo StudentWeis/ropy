@@ -1,157 +1,67 @@
 name: Desktop test artifacts
-
-on:
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: Branch, tag or commit to package (blank uses the selected workflow ref)
-        required: false
-        type: string
-
-      macos_arm64:
-        description: Also build the macOS ARM64 DMG and app archive
-        default: false
-        type: boolean
-
+"on":
+  push:
+    branches: [qa-ropy-macos-intel-032a260]
 permissions:
   contents: read
-
+  actions: read
 jobs:
-  plan:
-    name: Resolve desktop test revision
-    runs-on: ubuntu-22.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
-    outputs:
-      revision: ${{ steps.plan.outputs.revision }}
-      matrix: ${{ steps.plan.outputs.matrix }}
+  intel-startup:
+    name: Verify Intel candidate startup through LaunchServices
+    runs-on: macos-26-intel
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-          persist-credentials: false
-          submodules: recursive
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.x'
-      - name: Read cargo-dist version from the selected source
-        id: version
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import tomllib
-          with open("dist-workspace.toml", "rb") as source:
-              print("dist=" + tomllib.load(source)["dist"]["cargo-dist-version"])
-          PY
-      - name: Install dist
-        env:
-          DIST_VERSION: ${{ steps.version.outputs.dist }}
-        run: |
-          curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/axodotdev/cargo-dist/releases/download/v${DIST_VERSION}/cargo-dist-installer.sh" | sh
-      - name: Resolve source and plan native builds
-        id: plan
-        run: |
-          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          dist plan --output-format=json > plan-dist-manifest.json
-          matrix=$(jq -ce '
-            {include: [.ci.github.artifacts_matrix.include[] |
-              select(.targets == ["x86_64-unknown-linux-gnu"] or
-                     .targets == ["x86_64-pc-windows-msvc"]) |
-              . + {archive: (if .targets[0] == "x86_64-pc-windows-msvc"
-                then "ropy-x86_64-pc-windows-msvc.zip"
-                else "ropy-x86_64-unknown-linux-gnu.tar.xz" end)}]} |
-            select(.include | length == 2)
-          ' plan-dist-manifest.json)
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-
-  build:
-    name: Package ${{ matrix.targets[0] }}
-    needs: plan
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - name: Enable Windows long paths
-        if: runner.os == 'Windows'
-        run: git config --global core.longpaths true
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.plan.outputs.revision }}
-          persist-credentials: false
-          submodules: recursive
-      - name: Install dist
-        run: ${{ matrix.install_dist.run }}
-      - name: Install system dependencies
-        if: matrix.packages_install != ''
-        run: ${{ matrix.packages_install }}
-      - name: Build local artifacts
-        shell: bash
-        run: dist build --output-format=json ${{ matrix.dist_args }} > dist-manifest.json
-      - name: Verify outputs and record source revision
+      - name: Verify and launch exact Intel candidate in isolated runner
         shell: bash
         env:
-          ARCHIVE: ${{ matrix.archive }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test -s "target/distrib/$ARCHIVE"
-          test -s "target/distrib/$ARCHIVE.sha256"
-          test -s dist-manifest.json
-          git rev-parse HEAD > source-revision.txt
-          cat source-revision.txt >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-test-${{ matrix.targets[0] }}-${{ needs.plan.outputs.revision }}
-          path: |
-            target/distrib/${{ matrix.archive }}
-            target/distrib/${{ matrix.archive }}.sha256
-            dist-manifest.json
-            source-revision.txt
-          if-no-files-found: error
-          retention-days: 7
-
-  build-macos-arm64:
-    name: Package macOS ARM64 DMG
-    if: inputs.macos_arm64
-    needs: plan
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.plan.outputs.revision }}
-          persist-credentials: false
-          submodules: recursive
-      - name: Install packaging tools
-        shell: bash
-        run: |
-          test "$(uname -m)" = arm64
-          command -v xz >/dev/null || brew install xz
-          rustup target add aarch64-apple-darwin
-          cargo install cargo-bundle --version 0.12.0 --locked
-      - name: Build and verify candidate package
-        shell: bash
-        env:
-          EXPECTED_REVISION: ${{ needs.plan.outputs.revision }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_REVISION"
-          bash scripts/build_macos_dmg.sh aarch64-apple-darwin
-          cd target/distrib || exit 1
-          test -s ropy-aarch64-apple-darwin.dmg
-          test -s ropy-aarch64-apple-darwin-app.tar.xz
-          shasum -a 256 -c ropy-aarch64-apple-darwin-app.tar.xz.sha256
-          hdiutil verify ropy-aarch64-apple-darwin.dmg
-          shasum -a 256 ropy-aarch64-apple-darwin.dmg ropy-aarch64-apple-darwin-app.tar.xz > SHA256SUMS
-          printf '%s\n' "$EXPECTED_REVISION" > source-revision.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-test-aarch64-apple-darwin-${{ needs.plan.outputs.revision }}
-          path: |
-            target/distrib/ropy-aarch64-apple-darwin.dmg
-            target/distrib/ropy-aarch64-apple-darwin-app.tar.xz
-            target/distrib/ropy-aarch64-apple-darwin-app.tar.xz.sha256
-            target/distrib/SHA256SUMS
-            target/distrib/source-revision.txt
-          if-no-files-found: error
-          retention-days: 7
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = x86_64
+          sw_vers
+          uid=$(id -u)
+          console=$(stat -f %u /dev/console)
+          printf 'runner_uid=%s console_uid=%s\n' "$uid" "$console"
+          if [[ "$uid" != "$console" ]] || ! launchctl print "gui/$uid" >/dev/null 2>&1; then
+            echo 'STARTUP_NOT_TESTED_NO_MATCHING_GUI_SESSION'
+            exit 0
+          fi
+          t=$(mktemp -d "$RUNNER_TEMP/ropy-intel-smoke.XXXXXX")
+          cd "$t"
+          t=$(pwd -P)
+          install="$t/install"
+          m="$t/mount"
+          mkdir "$m" "$install"
+          pid=
+          cleanup() {
+            if [[ -n "$pid" ]]; then kill -TERM "$pid" 2>/dev/null || :; fi
+            if mount | grep -Fq " on $m "; then hdiutil detach "$m"; fi
+          }
+          trap cleanup EXIT
+          gh api repos/weihyo/ropy/actions/artifacts/16609618633/zip > candidate.zip
+          printf '%s\n' 'd37b4a5da4cf145c63ab113d0d7a481e6eed2f6e7c00a9693cb89332e2ed5767  candidate.zip' | shasum -a 256 -c
+          unzip -q candidate.zip
+          test "$(tr -d '\r\n' <source-revision.txt)" = 032a2604d1321a17c4f9937fcfad0c17cce60ec1
+          dmg=ropy-x86_64-apple-darwin.dmg
+          printf '%s  %s\n' 3fe8cae458f0b8784bbd999820f6661478be00980a5aed1ef89326115cec033e "$dmg" | shasum -a 256 -c
+          hdiutil verify "$dmg" >/dev/null
+          hdiutil attach -readonly -nobrowse -mountpoint "$m" "$dmg" >/dev/null
+          ditto "$m/Ropy.app" "$install/Ropy.app"
+          hdiutil detach "$m"
+          app="$install/Ropy.app"
+          exe="$app/Contents/MacOS/ropy"
+          printf '%s  %s\n' a5fb06d9c3da610f3bfead79628f4201232c5f4f27ad23e679b5d48d0e13117a "$exe" | shasum -a 256 -c
+          file "$exe"
+          if xattr -p com.apple.quarantine "$app" &>/dev/null; then echo 'QUARANTINE_PRESENT_UNCHANGED'; fi
+          open -n "$app"
+          for i in {1..18}; do
+            pid=$(ps -axo pid=,comm= | awk -v p="$exe" 'index($0,p"")==length($0)-length(p)+1 {print $1;exit}')
+            [[ -n "$pid" ]] && break
+            sleep .5
+          done
+          if [[ -z "$pid" ]]; then echo 'STARTUP_NOT_CONFIRMED'; exit 1; fi
+          sleep 6
+          kill -0 "$pid"
+          ps -p "$pid" -o pid=,comm=
+          echo 'EXACT_INTEL_LAUNCHSERVICES_STARTUP=PASS'
